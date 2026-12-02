@@ -32,7 +32,7 @@
     if (!isFinite(v)) return C.sinDato;
     // TwoSlopeNorm(vmin = −0.4, vcenter = umbral, vmax = 0.9) con el mapa divergente naranja–neutro–azul de src/viz.py
     const t = v < u ? 0.5 * Math.max(0, (v + 0.4) / (u + 0.4)) : 0.5 + 0.5 * Math.min(1, (v - u) / (0.9 - u));
-    return t < 0.5 ? d3.interpolateRgb(C.naranja, '#262c38')(t / 0.5) : d3.interpolateRgb('#262c38', '#8fa6f0')((t - 0.5) / 0.5);
+    return t < 0.5 ? d3.interpolateRgb(C.naranja, C.neutro)(t / 0.5) : d3.interpolateRgb(C.neutro, C.azul)((t - 0.5) / 0.5);
   }
   function heatmap() {
     const cont = RN.q('#f5-heat');

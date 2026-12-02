@@ -1,8 +1,8 @@
 /* Mapa lateral persistente (inspirado en MapaLienzo.jsx + escenas.jsx de energia_datosmasivos/web):
-   Un único lienzo Canvas 2D de alta densidad acompaña las fases F0–F5. Al cambiar de pestaña, de paso
-   o de control (umbral de cobertura, estación en PCA, vista Mapa ↔ Red, orden en PageRank, filtro de
-   comunidades o variante con/sin lluvia en F5), las 140 estaciones interpolan suavemente posición (x, y),
-   radio, color RGB, opacidad, forma/marca y capas (contorno geográfico y las 421 aristas del grafo k-NN). */
+   Un único lienzo Canvas 2D de alta densidad acompaña las fases F0–F5 con estética de observatorio
+   gamma (☢ retícula + pulsos de centelleo) y lavado atmosférico por lluvia (🌧 trazos de precipitación en F5).
+   Al cambiar de pestaña, de slide o de control, las 140 estaciones interpolan suavemente posición (x, y),
+   radio, color RGB, opacidad, forma/marca y capas (contorno, 421 aristas k-NN y cortina de lluvia). */
 (function () {
   'use strict';
   const RN = window.RN, D = RN.D, C = RN.C;
@@ -46,15 +46,24 @@
     T3.map((t, i) => [Math.abs(rf3[i] - rp3[i]), t.id]).sort((a, b) => b[0] - a[0]).slice(0, 4).map((d) => d[1])
   );
 
-  // Extremos de varianza en c1 (F1)
+  // Extremos de varianza en c1 (F1) con rampa radioluminiscente esmeralda → lima gamma
   const varsC1 = F1.estaciones.map((id) => RN.est.get(id).varianza[0]);
   const idVarMin = F1.estaciones[varsC1.indexOf(Math.min(...varsC1))];
   const idVarMax = F1.estaciones[varsC1.indexOf(Math.max(...varsC1))];
-  const escVar = d3.scaleLinear().domain([40, 65, 90]).range(['#1f2a4a', '#4f63a8', '#b9c6f3']).clamp(true);
+  const escVar = d3.scaleLinear().domain([40, 66, 92]).range(['#13382e', '#2ec484', '#a8ff3e']).clamp(true);
 
-  // Catálogo F5 indexado
+  // Catálogo F5 y estaciones explicadas por lluvia
   const catF5 = new Map(F5.catalogo.map((c) => [c.id, c]));
+  const idsLluviaExplica = F5.catalogo.filter((c) => c.categoria === 'La lluvia lo explica').map((c) => idxEst.get(c.id));
   const regionCom = (c) => (F4.perfil.find((p) => p.comunidad === c) || {}).region || '';
+
+  // Gotas deterministas para la capa atmosférica de lluvia en F5
+  const GOTAS = Array.from({ length: 85 }, (_, k) => ({
+    u: ((k * 0.6180339887) % 1),
+    v: ((k * 0.3819660113 + 0.17) % 1),
+    vel: 0.32 + (k % 7) * 0.06,
+    largo: 9 + (k % 5) * 3
+  }));
 
   // Posiciones del grafo de fuerzas (modo Red) en coordenadas del mundo [X0..X1, Y0..Y1]
   let posGrafo = null;
@@ -87,7 +96,6 @@
     return posGrafo;
   }
 
-  // Utilidad RGB
   const cacheRGB = new Map();
   function rgb(hex) {
     if (cacheRGB.has(hex)) return cacheRGB.get(hex);
@@ -102,27 +110,26 @@
     seccion: 'datos',
     paso: 'mapa',
     sub: 0,
-    modoRed: false,       // alternador Mapa ↔ Red
-    umbralF0: 60,         // slider de F0
-    estF1: 'AZ_phoenix',  // estación activa en F1
+    modoRed: false,
+    umbralF0: 60,
+    estF1: 'AZ_phoenix',
     reducidoF1: false,
-    ordenF3: 'pr-desc',   // criterio activo en F3 ranking
+    ordenF3: 'pr-desc',
     comsF4: new Set([1, 2, 3, 4, 5, 6, 7]),
-    varianteF5: 'con',    // 'con' = sin días de lluvia, 'sin' = todos los días
+    varianteF5: 'con',    // 'con' = sin días de lluvia, 'sin' = todos los días (con lluvia)
     estF5: 'SD_rapid_city',
-    catF5: null,          // filtro de categoría en F5 paso 3
-    focoNodo: -1,         // índice global (0..139) bajo el cursor o resaltado desde tabla/gráfica
-    focoPar: null         // [i, j] resaltado desde la matriz 127×127 en F4
+    catF5: null,
+    focoNodo: -1,
+    focoPar: null
   };
 
-  // Construcción de un vector de estado destino para las 140 estaciones
   function estadoBase(usarRed = false) {
     const pg = usarRed ? obtenerPosGrafo() : null;
     const x = new Float32Array(N), y = new Float32Array(N);
     const r = new Float32Array(N), a = new Float32Array(N);
     const color = new Float32Array(3 * N);
     const anillo = new Float32Array(N), anilloColor = new Float32Array(3 * N);
-    const cruz = new Float32Array(N), forma = new Int8Array(N); // 0 = círculo, 1..7 = símbolo comunidad
+    const cruz = new Float32Array(N), forma = new Int8Array(N);
     const cAz = rgb(C.azul), cNa = rgb(C.naranja);
     for (let i = 0; i < N; i++) {
       const e = ests[i];
@@ -138,7 +145,8 @@
     }
     return {
       x, y, r, a, color, anillo, anilloColor, cruz, forma,
-      capas: { contorno: usarRed ? 0.06 : 1, aristas: 0, aristasIntra: 0 },
+      capas: { contorno: usarRed ? 0.06 : 1, aristas: 0, aristasIntra: 0, lluvia: 0 },
+      emisoresPulso: [],
       anotaciones: [],
       etiqueta: '',
       leyendaHTML: '',
@@ -155,10 +163,10 @@
     e.anilloColor[3 * i] = col[0]; e.anilloColor[3 * i + 1] = col[1]; e.anilloColor[3 * i + 2] = col[2];
   }
 
-  // Escenas por sección y paso (equivalente a ESCENAS en energia_datosmasivos/web/src/escenas/escenas.jsx)
   function construirEscena() {
     const s = params.seccion, p = params.paso;
-    const cAz = rgb(C.azul), cAzBr = rgb(C.azulBrillo), cNa = rgb(C.naranja), cNaCl = rgb(C.naranjaClaro), cFo = rgb(C.fosforo), cGr = rgb('#4a5670');
+    const cAz = rgb(C.azul), cAzBr = rgb(C.azulBrillo), cNa = rgb(C.naranja), cNaCl = rgb(C.naranjaClaro),
+          cRad = rgb(C.fosforo), cLl = rgb(C.lluvia), cGr = rgb('#385249');
 
     /* ============================================================ F0 · DATOS */
     if (s === 'datos') {
@@ -169,32 +177,33 @@
         const ok = p === 'cobertura' ? st.cobertura >= t : !st.excluida;
         if (ok) {
           nCon++;
-          e.r[i] = p === 'cobertura' ? 3.6 + 3.4 * st.cobertura : 5.3;
+          e.r[i] = p === 'cobertura' ? 3.6 + 3.4 * st.cobertura : 5.2;
           e.a[i] = 0.92;
-          pintar(e, i, cAz);
+          pintar(e, i, cRad);
           e.cruz[i] = 0;
           if (!peor || st.cobertura < peor.cobertura) peor = st;
         } else {
-          e.r[i] = 5.4;
+          e.r[i] = 5.5;
           e.a[i] = 0.95;
           pintar(e, i, cNa);
           e.cruz[i] = 1;
         }
       });
+      e.emisoresPulso = ests.map((st, i) => (!st.excluida ? i : -1)).filter((i) => i >= 0);
       if (p === 'cobertura') {
         if (peor) {
           const ip = idxEst.get(peor.id);
-          pintarAnillo(e, ip, cFo, 1);
-          e.anotaciones.push({ i: ip, texto: `mín. conservada · ${RN.nombre(peor.id)} (${RN.pct(peor.cobertura)})`, color: C.fosforo, dx: 10, dy: -10 });
+          pintarAnillo(e, ip, cAz, 1);
+          e.anotaciones.push({ i: ip, texto: `mín. · ${RN.nombre(peor.id)} (${RN.pct(peor.cobertura)})`, color: C.azulBrillo, dx: 10, dy: -10 });
         }
-        e.etiqueta = `F0 · Umbral ≥ ${RN.num(params.umbralF0, params.umbralF0 % 1 ? 1 : 0)} % → ${nCon} se conservan, ${N - nCon} se excluyen`;
+        e.etiqueta = `☢ F0 · Umbral ≥ ${RN.num(params.umbralF0, params.umbralF0 % 1 ? 1 : 0)} % → ${nCon} activos, ${N - nCon} excluidos`;
       } else {
         const sj = idxEst.get('PR_san_juan');
         if (sj !== undefined) e.anotaciones.push({ i: sj, texto: `San Juan, PR · ${RN.pct(ests[sj].cobertura)}`, color: C.naranjaClaro, dx: -10, dy: -10, anchor: 'end' });
-        e.etiqueta = `F0 · Calidad de datos · ${nCon} analizadas y ${N - nCon} excluidas`;
+        e.etiqueta = `☢ F0 · Monitores gamma · ${nCon} analizados y ${N - nCon} sin cobertura suficiente`;
       }
-      e.leyendaHTML = `<span class="lm-it"><i class="lm-dot" style="background:${C.azul}"></i>Conservadas (${nCon})</span>` +
-        `<span class="lm-it"><i class="lm-x" style="color:${C.naranja}">×</i>Excluidas (${N - nCon})</span>`;
+      e.leyendaHTML = `<span class="lm-it"><i class="lm-dot" style="background:${C.fosforo}"></i>Monitores activos (${nCon})</span>` +
+        `<span class="lm-it"><i class="lm-x" style="color:${C.naranja}">×</i>Excluidos (${N - nCon})</span>`;
       return e;
     }
 
@@ -208,32 +217,34 @@
         const v1 = full.varianza[0] * 100;
         if (mostrarVar) {
           pintar(e, i, rgb(escVar(v1)));
-          e.r[i] = 3.8 + 4.4 * ((v1 - 40) / 52);
+          e.r[i] = 3.8 + 4.5 * ((v1 - 40) / 52);
           e.a[i] = 0.94;
         } else {
           pintar(e, i, cAz);
           e.r[i] = 4.9;
-          e.a[i] = 0.82;
+          e.a[i] = 0.85;
         }
       });
       const iSel = idxEst.get(params.estF1);
       if (iSel !== undefined) {
         e.estSeleccionada = iSel;
-        pintarAnillo(e, iSel, cFo, 1);
+        e.emisoresPulso = [iSel];
+        pintarAnillo(e, iSel, cRad, 1);
         const stSel = RN.est.get(params.estF1);
-        e.anotaciones.push({ i: iSel, texto: `${stSel.nombre} · c1 ${RN.pct(stSel.varianza[0])}`, color: C.fosforo, dx: 11, dy: -10 });
+        e.anotaciones.push({ i: iSel, texto: `☢ ${stSel.nombre} · c1 ${RN.pct(stSel.varianza[0])}`, color: C.fosforo, dx: 11, dy: -10 });
       }
       if (p === 'varianza') {
         const iMin = idxEst.get(idVarMin), iMax = idxEst.get(idVarMax);
+        e.emisoresPulso = [iMax, iSel].filter((x) => x !== undefined);
         if (iMin !== iSel) e.anotaciones.push({ i: iMin, texto: `mín · ${RN.nombre(idVarMin)} ${RN.pct(RN.est.get(idVarMin).varianza[0])}`, color: C.naranjaClaro, dx: -10, dy: 14, anchor: 'end' });
-        if (iMax !== iSel) e.anotaciones.push({ i: iMax, texto: `máx · ${RN.nombre(idVarMax)} ${RN.pct(RN.est.get(idVarMax).varianza[0])}`, color: C.azulBrillo, dx: 10, dy: -10 });
+        if (iMax !== iSel) e.anotaciones.push({ i: iMax, texto: `máx · ${RN.nombre(idVarMax)} ${RN.pct(RN.est.get(idVarMax).varianza[0])}`, color: C.fosforo, dx: 10, dy: -10 });
       }
       e.etiqueta = mostrarVar
-        ? `F1 · Varianza explicada por c1 (media 69.0 %) · clic para elegir estación`
-        : `F1 · 127 estaciones con 8 canales diarios · clic para ver sus series`;
+        ? `γ F1 · Varianza explicada por c1 (media 69.0 %) · clic para cambiar monitor`
+        : `γ F1 · 8 canales de energía gamma (R02–R09) · clic para inspeccionar estación`;
       e.leyendaHTML = mostrarVar
-        ? `<span class="lm-grad"><span>40 %</span><i style="background:linear-gradient(90deg,#1f2a4a,#4f63a8,#b9c6f3)"></i><span>90 % var. c1</span></span>`
-        : `<span class="lm-it"><i class="lm-dot" style="background:${C.azul}"></i>8 canales (R02–R09)</span><span class="lm-it"><i class="lm-ring" style="border-color:${C.fosforo}"></i>Estación activa</span>`;
+        ? `<span class="lm-grad"><span>40 %</span><i style="background:linear-gradient(90deg,#13382e,#2ec484,#a8ff3e)"></i><span>92 % var. c1</span></span>`
+        : `<span class="lm-it"><i class="lm-dot" style="background:${C.azul}"></i>8 canales γ</span><span class="lm-it"><i class="lm-ring" style="border-color:${C.fosforo}"></i>Monitor seleccionado</span>`;
       return e;
     }
 
@@ -244,42 +255,41 @@
       const e = estadoBase(usarRed);
       e.permiteRed = permiteRed;
       if (p === 'variantes') {
-        e.capas.aristas = 0.16;
+        e.capas.aristas = 0.18;
         ests.forEach((st, i) => {
           if (st.excluida) return;
           e.r[i] = 4.8;
           e.a[i] = 0.88;
-          pintar(e, i, cFo);
+          pintar(e, i, cRad);
         });
-        e.etiqueta = 'F2 · Anomalías diarias: contraste espacial = 0.559';
-        e.leyendaHTML = `<span class="lm-it"><i class="lm-dot" style="background:${C.fosforo}"></i>127 series de anomalías diarias</span>`;
+        e.etiqueta = '◈ F2 · Anomalías diarias de radiación: contraste espacial = 0.559';
+        e.leyendaHTML = `<span class="lm-it"><i class="lm-dot" style="background:${C.fosforo}"></i>127 series de anomalías γ</span>`;
       } else if (p === 'red') {
-        e.capas.aristas = usarRed ? 0.68 : 0.55;
+        e.capas.aristas = usarRed ? 0.72 : 0.58;
         ests.forEach((st, i) => {
           if (st.excluida) return;
           const deg = ady[i].length;
-          e.r[i] = 3.8 + Math.min(3.5, deg * 0.32);
+          e.r[i] = 3.8 + Math.min(3.6, deg * 0.32);
           e.a[i] = 0.94;
           pintar(e, i, cAz);
         });
-        e.etiqueta = usarRed ? 'F2 · Topología del grafo k-NN (sin coordenadas)' : 'F2 · Grafo k-NN sobre el mapa · 127 nodos y 421 vínculos';
-        e.leyendaHTML = `<span class="lm-it"><i class="lm-dot" style="background:${C.azul}"></i>Nodo (grado medio 6.63)</span>` +
+        e.etiqueta = usarRed ? '◈ F2 · Topología del grafo k-NN (fuerzas sin coordenadas)' : '◈ F2 · Grafo k-NN sobre el mapa · 127 nodos y 421 vínculos';
+        e.leyendaHTML = `<span class="lm-it"><i class="lm-dot" style="background:${C.azul}"></i>Monitor (grado medio 6.63)</span>` +
           `<span class="lm-it"><i class="lm-line"></i>Correlación r &gt; 0 (k = 5)</span>`;
       } else {
-        // sensk
-        e.capas.aristas = 0.42;
+        e.capas.aristas = 0.44;
         ests.forEach((st, i) => {
           if (st.excluida) return;
           const deg = ady[i].length;
           const puente = deg <= 5 && (st.estado === 'AK' || st.estado === 'HI' || st.id === 'NY_yaphank');
           e.r[i] = puente ? 6.2 : 4.6;
           e.a[i] = 0.9;
-          pintar(e, i, puente ? cFo : cAz);
-          if (puente) pintarAnillo(e, i, cFo, 0.85);
+          pintar(e, i, puente ? cRad : cAz);
+          if (puente) pintarAnillo(e, i, cRad, 0.85);
         });
-        e.etiqueta = 'F2 · Con k = 5 la red completa queda en 1 sola componente conexa';
+        e.etiqueta = '◈ F2 · Con k = 5 la red completa queda en 1 sola componente conexa';
         e.leyendaHTML = `<span class="lm-it"><i class="lm-dot" style="background:${C.azul}"></i>Red conexa (k = 5)</span>` +
-          `<span class="lm-it"><i class="lm-dot" style="background:${C.fosforo}"></i>Nodos remotos conectados</span>`;
+          `<span class="lm-it"><i class="lm-dot" style="background:${C.fosforo}"></i>Monitores remotos enlazados</span>`;
       }
       return e;
     }
@@ -287,8 +297,9 @@
     /* ============================================================ F3 · PAGERANK */
     if (s === 'pagerank') {
       const e = estadoBase(false);
-      e.capas.aristas = p === 'espectral' ? 0.42 : 0.26;
-      e.capas.aristasIntra = p === 'espectral' ? 0.65 : 0;
+      e.capas.aristas = p === 'espectral' ? 0.44 : 0.28;
+      e.capas.aristasIntra = p === 'espectral' ? 0.68 : 0;
+      e.emisoresPulso = [...TOP5].map((id) => idxEst.get(id));
       ests.forEach((st, i) => {
         if (st.excluida) return;
         const full = RN.est.get(st.id);
@@ -306,11 +317,11 @@
           pintar(e, i, rgb(RN.colorCom(full.comunidad)));
         } else if (p === 'espectral') {
           pintar(e, i, rgb(RN.colorCom(full.comunidad)));
-          e.a[i] = 0.82;
+          e.a[i] = 0.84;
         } else {
           if (TOP5.has(st.id)) {
-            pintar(e, i, cAzBr);
-            pintarAnillo(e, i, cFo, 0.75);
+            pintar(e, i, cRad);
+            pintarAnillo(e, i, cRad, 0.8);
           } else if (BOT5.has(st.id)) {
             pintar(e, i, cAz);
             pintarAnillo(e, i, cNa, 1);
@@ -324,17 +335,17 @@
         [...TOP5, ...BOT5].forEach((id) => {
           const i = idxEst.get(id), full = RN.est.get(id);
           const [dx, dy, anchor] = desp[id] || [10, -8, 'start'];
-          e.anotaciones.push({ i, texto: `#${full.ranking} ${full.ciudad}`, color: BOT5.has(id) ? C.naranjaClaro : C.azulBrillo, dx, dy, anchor });
+          e.anotaciones.push({ i, texto: `#${full.ranking} ${full.ciudad}`, color: BOT5.has(id) ? C.naranjaClaro : C.fosforo, dx, dy, anchor });
         });
       }
       e.etiqueta = p === 'fuerza'
-        ? 'F3 · PageRank vs fuerza (ρ = 0.888) · en naranja, mayor discrepancia'
+        ? '◎ F3 · PageRank vs fuerza (ρ = 0.888) · en naranja, mayor discrepancia'
         : p === 'espectral'
-        ? 'F3 · Brecha espectral 1 − |λ₂| = 0.0124 · el caminante queda atrapado en regiones'
-        : 'F3 · Centralidad PageRank (α = 0.85) · área proporcional al tiempo de visita';
+        ? '◎ F3 · Brecha espectral 1 − |λ₂| = 0.0124 · retención regional del caminante'
+        : '◎ F3 · Centralidad PageRank (α = 0.85) · área proporcional a relevancia';
       e.leyendaHTML = p === 'fuerza'
         ? `<span class="lm-it"><i class="lm-dot" style="background:${C.azul}"></i>Acuerdo PR–fuerza</span><span class="lm-it"><i class="lm-dot" style="background:${C.naranja}"></i>4 mayores diferencias</span>`
-        : `<span class="lm-it"><i class="lm-dot" style="background:${C.azulBrillo}"></i>Top 5 centrales</span><span class="lm-it"><i class="lm-ring" style="border-color:${C.naranja}"></i>Bottom 5 periféricas</span>`;
+        : `<span class="lm-it"><i class="lm-dot" style="background:${C.fosforo}"></i>Top 5 centrales</span><span class="lm-it"><i class="lm-ring" style="border-color:${C.naranja}"></i>Bottom 5 periféricas</span>`;
       return e;
     }
 
@@ -344,8 +355,8 @@
       const usarRed = permiteRed && params.modoRed;
       const e = estadoBase(usarRed);
       e.permiteRed = permiteRed;
-      e.capas.aristas = usarRed ? 0.55 : 0.28;
-      e.capas.aristasIntra = 0.75;
+      e.capas.aristas = usarRed ? 0.58 : 0.3;
+      e.capas.aristasIntra = 0.78;
       const solo36 = p === 'series';
       ests.forEach((st, i) => {
         if (st.excluida) return;
@@ -357,10 +368,10 @@
         e.a[i] = activa ? 0.96 : 0.12;
       });
       e.etiqueta = solo36
-        ? 'F4 · Comunidades 3 (Noreste) y 6 (Grandes Lagos): trayectorias sincronizadas'
+        ? '☢ F4 · Comunidades 3 (Noreste) y 6 (Grandes Lagos): pulso gamma sincronizado'
         : usarRed
-        ? 'F4 · 7 comunidades de Louvain vistas en el grafo de similitud (Q = 0.730)'
-        : `F4 · 7 comunidades regionales sin usar coordenadas (Q = ${RN.num(F4.modularidad, 3)})`;
+        ? '☢ F4 · 7 comunidades de Louvain en el grafo de similitud (Q = 0.730)'
+        : `☢ F4 · 7 comunidades radiológicas regionales sin coordenadas (Q = ${RN.num(F4.modularidad, 3)})`;
       e.leyendaHTML = d3.range(1, 8).map((c) => `<span class="lm-it" style="opacity:${(solo36 ? (c === 3 || c === 6) : params.comsF4.has(c)) ? 1 : 0.35}"><i class="lm-dot" style="background:${RN.colorCom(c)}"></i>C${c}</span>`).join('');
       return e;
     }
@@ -369,9 +380,13 @@
     if (s === 'desvio') {
       const e = estadoBase(false);
       e.capas.aristas = 0.16;
-      e.capas.aristasIntra = 0.4;
+      e.capas.aristasIntra = 0.42;
+      // Lluvia visible cuando se incluyen los días lluviosos ('sin' filtro) o en el paso de comparación con lluvia
+      e.capas.lluvia = (p === 'heatmap' && params.varianteF5 === 'sin') || p === 'lluvia' || (p === 'categorias' && params.catF5 === 'La lluvia lo explica') ? 1 : 0;
+
       const mk = params.varianteF5 === 'con' ? F5.marcas_con : F5.marcas_sin;
       const nDesv = Object.values(mk).filter((m) => m.desviada).length;
+      const emisores = [];
 
       ests.forEach((st, i) => {
         if (st.excluida) return;
@@ -380,71 +395,80 @@
           if (m.desviada) {
             const estruc = m.tipo === 'estructural';
             pintar(e, i, estruc ? cNa : cNaCl);
-            e.r[i] = 5.2 + Math.min(5.2, m.racha * 0.16);
+            e.r[i] = 5.2 + Math.min(5.4, m.racha * 0.16);
             e.a[i] = 0.96;
-            if (estruc) pintarAnillo(e, i, cNa, 1);
+            if (estruc) {
+              pintarAnillo(e, i, cNa, 1);
+              emisores.push(i);
+            }
           } else {
             pintar(e, i, cAz);
-            e.r[i] = 4.1;
-            e.a[i] = 0.45;
+            e.r[i] = 4.0;
+            e.a[i] = 0.42;
           }
         } else {
-          // lluvia o categorias
           const fil = p === 'categorias' ? params.catF5 : null;
           const coincide = fil ? c.categoria === fil : c.categoria !== 'Sin desvío';
           if (c.categoria === 'Persiste sin lluvia') pintar(e, i, cNa);
-          else if (c.categoria === 'La lluvia lo explica') pintar(e, i, cAzBr);
-          else if (c.categoria === 'Aparece al quitar lluvia') pintar(e, i, cFo);
+          else if (c.categoria === 'La lluvia lo explica') pintar(e, i, cLl);
+          else if (c.categoria === 'Aparece al quitar lluvia') pintar(e, i, cRad);
           else pintar(e, i, cAz);
 
-          e.r[i] = c.categoria === 'Sin desvío' ? (coincide ? 4.6 : 3.6) : (coincide ? 6.6 : 3.8);
-          e.a[i] = coincide ? 0.96 : 0.16;
-          if (coincide && c.tipo === 'estructural') pintarAnillo(e, i, cNa, 0.95);
+          e.r[i] = c.categoria === 'Sin desvío' ? (coincide ? 4.6 : 3.5) : (coincide ? 6.6 : 3.8);
+          e.a[i] = coincide ? 0.96 : 0.15;
+          if (coincide && c.tipo === 'estructural') {
+            pintarAnillo(e, i, cNa, 0.95);
+            emisores.push(i);
+          }
         }
       });
+      e.emisoresPulso = emisores;
 
       const iSel = idxEst.get(params.estF5);
       if (iSel !== undefined && p === 'heatmap') {
         e.estSeleccionada = iSel;
-        pintarAnillo(e, iSel, cFo, 1);
+        pintarAnillo(e, iSel, cRad, 1);
         const full = RN.est.get(params.estF5);
-        e.anotaciones.push({ i: iSel, texto: `${full.nombre} · racha ${mk[params.estF5].racha}`, color: C.fosforo, dx: 10, dy: -10 });
+        e.anotaciones.push({ i: iSel, texto: `☢ ${full.nombre} · racha ${mk[params.estF5].racha}`, color: C.fosforo, dx: 10, dy: -10 });
       }
       if (p === 'lluvia') {
         F5.catalogo.filter((c) => c.categoria === 'La lluvia lo explica' || c.categoria === 'Aparece al quitar lluvia').forEach((c) => {
           const i = idxEst.get(c.id);
           e.anotaciones.push({
             i,
-            texto: RN.est.get(c.id).ciudad,
-            color: c.categoria === 'La lluvia lo explica' ? C.azulBrillo : C.fosforo,
+            texto: (c.categoria === 'La lluvia lo explica' ? '🌧 ' : '☢ ') + RN.est.get(c.id).ciudad,
+            color: c.categoria === 'La lluvia lo explica' ? C.lluvia : C.fosforo,
             dx: 8, dy: -7
           });
         });
       }
       e.etiqueta = p === 'heatmap'
-        ? `F5 · ${nDesv} desvíos persistentes (${params.varianteF5 === 'con' ? 'sin días de lluvia' : 'con todos los días'}) · clic para ver serie`
+        ? `${params.varianteF5 === 'con' ? '☀ Sin lluvia' : '🌧 Con lluvia'} · ${nDesv} desvíos persistentes · clic para ver serie`
         : p === 'lluvia'
-        ? 'F5 · Efecto de la lluvia sobre las 27 estaciones marcadas'
-        : `F5 · Catálogo: ${params.catF5 || '27 estaciones marcadas en alguna variante'}`;
+        ? '🌧 F5 · Lavado atmosférico de radón: solo 4 de 27 desvíos se deben a la lluvia'
+        : `☢ F5 · Catálogo: ${params.catF5 || '27 estaciones marcadas en alguna variante'}`;
       e.leyendaHTML = p === 'heatmap'
-        ? `<span class="lm-it"><i class="lm-dot" style="background:${C.naranja}"></i>Estructural / episodio (${nDesv})</span>` +
-          `<span class="lm-it"><i class="lm-dot" style="background:${C.azul};opacity:.6"></i>Sigue a su comunidad</span>`
-        : `<span class="lm-it"><i class="lm-dot" style="background:${C.naranja}"></i>Persiste (20)</span>` +
-          `<span class="lm-it"><i class="lm-dot" style="background:${C.azulBrillo}"></i>Lluvia explica (4)</span>` +
-          `<span class="lm-it"><i class="lm-dot" style="background:${C.fosforo}"></i>Aparece s/lluvia (3)</span>`;
+        ? `<span class="lm-it"><i class="lm-dot" style="background:${C.naranja}"></i>☢ Desvío (${nDesv})</span>` +
+          `<span class="lm-it"><i class="lm-dot" style="background:${C.azul};opacity:.6"></i>En sincronía</span>` +
+          (e.capas.lluvia > 0.5 ? `<span class="lm-it" style="color:${C.lluvia}">🌧 Días lluviosos incluidos</span>` : `<span class="lm-it" style="color:${C.fosforo}">☀ Lluvia filtrada</span>`)
+        : `<span class="lm-it"><i class="lm-dot" style="background:${C.naranja}"></i>☢ Persiste (20)</span>` +
+          `<span class="lm-it"><i class="lm-dot" style="background:${C.lluvia}"></i>🌧 Lluvia explica (4)</span>` +
+          `<span class="lm-it"><i class="lm-dot" style="background:${C.fosforo}"></i>⚡ Aparece s/lluvia (3)</span>`;
       return e;
     }
 
     return estadoBase(false);
   }
 
-  /* ============================================================== MOTOR DE ANIMACIÓN CANVAS */
+  /* ============================================================== MOTOR DE ANIMACIÓN Y AMBIENTE */
   const DURACION = 900;
   const suavizar = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
   let canvas = null, etqEl = null, leyEl = null, tabsEl = null, btnRedEl = null;
   let estado = null, origen = null, destino = null;
-  let inicio = 0, raf = 0;
+  let inicio = 0, raf = 0, rafAmb = 0, enVista = true;
+  let pulsos = []; // ondas ambientales { i, t0, color }
+  let ultPulso = 0, tAmb = 0;
   let geom = { w: 600, h: 480, dpr: 1, k: 1, ox: 0, oy: 0 };
 
   function clonarEstado(src) {
@@ -465,7 +489,6 @@
   const px = (x) => geom.ox + (x - X0) * geom.k;
   const py = (y) => geom.oy + (Y1 - y) * geom.k;
 
-  // Dibuja la forma del nodo en coordenadas de pantalla (cx, cy, radio r)
   function trazarSimbolo(ctx, tipo, cx, cy, r) {
     ctx.beginPath();
     if (tipo <= 1) {
@@ -520,13 +543,37 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // 1. Contorno de estados (en espacio del mundo invertido en Y)
+    // 0. Retícula Geiger / radar de fondo
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const rcx = w * 0.5, rcy = h * 0.5, rMax = Math.min(w, h) * 0.45;
+    ctx.strokeStyle = 'rgba(168, 255, 62, 0.065)';
+    ctx.lineWidth = 0.8;
+    ctx.setLineDash([3, 6]);
+    [0.36, 0.7, 1.0].forEach((f) => {
+      ctx.beginPath();
+      ctx.arc(rcx, rcy, rMax * f, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+    // Esquinas de mira del monitor
+    ctx.strokeStyle = 'rgba(168, 255, 62, 0.22)';
+    ctx.lineWidth = 1.2;
+    const mL = 12, mP = 10;
+    [[mP, mP, 1, 1], [w - mP, mP, -1, 1], [mP, h - mP, 1, -1], [w - mP, h - mP, -1, -1]].forEach(([x0, y0, sx, sy]) => {
+      ctx.beginPath();
+      ctx.moveTo(x0, y0 + sy * mL); ctx.lineTo(x0, y0); ctx.lineTo(x0 + sx * mL, y0);
+      ctx.stroke();
+    });
+    ctx.restore();
+
+    // 1. Contorno de estados
     if (estado.capas.contorno > 0.01) {
       ctx.save();
       ctx.setTransform(dpr * k, 0, 0, -dpr * k, dpr * (ox - X0 * k), dpr * (oy + Y1 * k));
       ctx.globalAlpha = estado.capas.contorno;
-      ctx.fillStyle = '#121a28';
-      ctx.strokeStyle = '#26314a';
+      ctx.fillStyle = '#0c1914';
+      ctx.strokeStyle = '#204033';
       ctx.lineWidth = 0.85 / k;
       for (let i = 0; i < trazosEstados.length; i++) {
         ctx.fill(trazosEstados[i]);
@@ -557,12 +604,12 @@
         ctx.globalAlpha = alpha;
         if (esFoco) {
           ctx.strokeStyle = C.fosforo;
-          ctx.lineWidth = 1.4 + 1.8 * ((wt - wMin) / (wMax - wMin));
+          ctx.lineWidth = 1.5 + 1.8 * ((wt - wMin) / (wMax - wMin));
         } else if (intra > 0.35 && mismaCom) {
           ctx.strokeStyle = RN.colorCom(RN.est.get(ests[u].id).comunidad);
           ctx.lineWidth = 0.7 + 1.2 * ((wt - wMin) / (wMax - wMin));
         } else {
-          ctx.strokeStyle = '#5c6a86';
+          ctx.strokeStyle = '#476d5f';
           ctx.lineWidth = 0.55 + 1.3 * ((wt - wMin) / (wMax - wMin));
         }
         ctx.beginPath();
@@ -572,7 +619,7 @@
       }
     }
 
-    // Par resaltado desde la matriz de correlación F4
+    // Par resaltado desde la matriz F4
     if (params.focoPar) {
       const [u, v] = params.focoPar;
       if (u !== undefined && v !== undefined && u !== v) {
@@ -585,6 +632,23 @@
         ctx.lineTo(px(estado.x[v]), py(estado.y[v]));
         ctx.stroke();
         ctx.setLineDash([]);
+      }
+    }
+
+    // 2b. Ondas ambientales de centelleo gamma (☢) y salpicaduras de lluvia
+    if (pulsos.length) {
+      for (let q = pulsos.length - 1; q >= 0; q--) {
+        const pl = pulsos[q];
+        const age = (tAmb - pl.t0) / pl.dur;
+        if (age >= 1) { pulsos.splice(q, 1); continue; }
+        if (estado.a[pl.i] < 0.15) continue;
+        const cx = px(estado.x[pl.i]), cy = py(estado.y[pl.i]);
+        ctx.globalAlpha = (1 - age) * 0.65;
+        ctx.strokeStyle = pl.color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, estado.r[pl.i] + 2 + age * 18, 0, Math.PI * 2);
+        ctx.stroke();
       }
     }
 
@@ -601,7 +665,6 @@
       const col = `rgb(${estado.color[3 * i] | 0},${estado.color[3 * i + 1] | 0},${estado.color[3 * i + 2] | 0})`;
 
       if (estado.cruz[i] > 0.5) {
-        // Marca × para estaciones excluidas
         const s = rad * 0.95;
         ctx.globalAlpha = alpha;
         ctx.strokeStyle = C.fondo;
@@ -625,15 +688,48 @@
         ctx.stroke();
       }
 
-      // Anillo de énfasis (periféricas, estructurales, estación activa)
       if (estado.anillo[i] > 0.05) {
         ctx.globalAlpha = Math.min(1, estado.anillo[i]);
         ctx.strokeStyle = `rgb(${estado.anilloColor[3 * i] | 0},${estado.anilloColor[3 * i + 1] | 0},${estado.anilloColor[3 * i + 2] | 0})`;
         ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(cx, cy, rad + 3.6, 0, Math.PI * 2);
+        ctx.arc(cx, cy, rad + 3.8, 0, Math.PI * 2);
         ctx.stroke();
       }
+    }
+
+    // 3b. Cortina atmosférica de lluvia (F5 cuando la lluvia está presente)
+    if (estado.capas.lluvia > 0.02) {
+      const opLl = estado.capas.lluvia;
+      ctx.save();
+      ctx.strokeStyle = C.lluvia;
+      ctx.lineWidth = 1.15;
+      ctx.lineCap = 'round';
+      const seg = tAmb * 0.001;
+      for (let g = 0; g < GOTAS.length; g++) {
+        const gt = GOTAS[g];
+        const prog = (gt.v + seg * gt.vel) % 1;
+        const gx = ((gt.u - prog * 0.14 + 1) % 1) * w;
+        const gy = prog * h;
+        ctx.globalAlpha = opLl * 0.26 * Math.sin(prog * Math.PI);
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(gx - gt.largo * 0.28, gy + gt.largo);
+        ctx.stroke();
+      }
+      // Ondas de impacto de lluvia sobre las 4 estaciones donde la lluvia explica el desvío
+      idsLluviaExplica.forEach((idx, k) => {
+        if (idx === undefined || estado.a[idx] < 0.08) return;
+        const prog = ((seg * 0.75) + k * 0.25) % 1;
+        const cx = px(estado.x[idx]), cy = py(estado.y[idx]);
+        ctx.globalAlpha = opLl * (1 - prog) * 0.75;
+        ctx.strokeStyle = C.lluvia;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 2, 4 + prog * 15, 2 + prog * 7, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+      ctx.restore();
     }
 
     // Anillo extra para el nodo bajo el cursor o par de la matriz
@@ -670,7 +766,7 @@
       const mw = ctx.measureText(an.texto).width;
       if (ctx.textAlign === 'start' && tx + mw > w - 8) { ctx.textAlign = 'end'; tx = px(estado.x[an.i]) - 9; }
       if (ctx.textAlign === 'end' && tx - mw < 8) { ctx.textAlign = 'start'; tx = px(estado.x[an.i]) + 9; }
-      ty = Math.max(16, Math.min(h - 10, ty));
+      ty = Math.max(18, Math.min(h - 10, ty));
       ctx.strokeStyle = C.fondo;
       ctx.lineWidth = 4;
       ctx.strokeText(an.texto, tx, ty);
@@ -679,7 +775,7 @@
     });
   }
 
-  function animar(ahora) {
+  function interpolarPaso(ahora) {
     const t = RN.reducido ? 1 : Math.min(1, Math.max(0, (ahora - inicio) / DURACION));
     const u = suavizar(t);
     for (const k of ['x', 'y', 'r', 'a', 'color', 'anillo', 'anilloColor', 'cruz']) {
@@ -689,8 +785,44 @@
     for (const k of Object.keys(estado.capas)) {
       estado.capas[k] = origen.capas[k] + ((destino.capas[k] ?? 0) - origen.capas[k]) * u;
     }
+    return t < 1;
+  }
+
+  function bucle(ahora) {
+    tAmb = ahora;
+    let enTransicion = false;
+    if (raf && origen && destino) {
+      enTransicion = interpolarPaso(ahora);
+      if (!enTransicion) raf = 0;
+    }
+
+    // Emitir centelleo gamma ocasional sobre emisores activos
+    if (!RN.reducido && enVista && !document.hidden && destino && ahora - ultPulso > 420) {
+      ultPulso = ahora;
+      const pool = destino.emisoresPulso && destino.emisoresPulso.length
+        ? destino.emisoresPulso
+        : gToEst;
+      const elegido = pool[Math.floor(Math.random() * pool.length)];
+      if (elegido !== undefined && estado.a[elegido] > 0.25) {
+        const colPulso = params.seccion === 'desvio' ? C.naranja : C.fosforo;
+        pulsos.push({ i: elegido, t0: ahora, dur: 1450, color: colPulso });
+        if (pulsos.length > 10) pulsos.shift();
+      }
+    }
+
     dibujar();
-    raf = t < 1 ? requestAnimationFrame(animar) : 0;
+    const necesitaAmbiente = !RN.reducido && enVista && !document.hidden && (estado.capas.lluvia > 0.02 || pulsos.length > 0 || (destino && destino.emisoresPulso));
+    if (enTransicion || necesitaAmbiente) {
+      rafAmb = requestAnimationFrame(bucle);
+    } else {
+      rafAmb = 0;
+    }
+  }
+
+  function asegurarBucle() {
+    if (!rafAmb && !RN.reducido) {
+      rafAmb = requestAnimationFrame(bucle);
+    }
   }
 
   function actualizarHUD(esc) {
@@ -719,20 +851,22 @@
       estado = clonarEstado(nuevo);
       destino = nuevo;
       dibujar();
+      asegurarBucle();
       return;
     }
     if (instantaneo || RN.reducido) {
-      cancelAnimationFrame(raf);
+      raf = 0;
       estado = clonarEstado(nuevo);
       destino = nuevo;
       dibujar();
+      asegurarBucle();
       return;
     }
     origen = clonarEstado(estado);
     destino = nuevo;
     inicio = performance.now();
-    cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(animar);
+    raf = 1;
+    asegurarBucle();
   }
 
   function redimensionar() {
@@ -743,7 +877,7 @@
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
-    const padX = 18, padTop = 44, padBot = 46;
+    const padX = 18, padTop = 36, padBot = 38;
     const k = Math.min((w - 2 * padX) / (X1 - X0), (h - padTop - padBot) / (Y1 - Y0));
     const ox = padX + ((w - 2 * padX) - k * (X1 - X0)) / 2;
     const oy = padTop + ((h - padTop - padBot) - k * (Y1 - Y0)) / 2;
@@ -768,7 +902,7 @@
 
   function tooltipNodo(i) {
     const st = ests[i], full = RN.est.get(st.id), s = params.seccion;
-    let html = `<b>${full.nombre}</b>`;
+    let html = `<b>☢ ${full.nombre}</b>`;
     if (s === 'datos' || st.excluida) {
       html += RN.fila('Cobertura', RN.pct(st.cobertura)) +
         RN.fila('Días válidos', `${RN.num(st.dias_validos)} / ${RN.num(RN.meta.n_dias)}`) +
@@ -778,7 +912,7 @@
     if (s === 'pca') {
       html += RN.fila('Varianza en c1', RN.pct(full.varianza[0])) +
         RN.fila('c2 · c3', `${RN.pct(full.varianza[1])} · ${RN.pct(full.varianza[2])}`) +
-        `<div class="t-fila"><span style="color:var(--fosforo)">Clic para ver sus canales</span><span></span></div>`;
+        `<div class="t-fila"><span style="color:var(--rad)">Clic para ver sus canales γ</span><span></span></div>`;
       return html;
     }
     if (s === 'grafo') {
@@ -805,9 +939,9 @@
       const c = catF5.get(st.id), mk = (params.varianteF5 === 'con' ? F5.marcas_con : F5.marcas_sin)[st.id];
       html += RN.fila('Comunidad', `${full.comunidad} · ${regionCom(full.comunidad)}`) +
         RN.fila('Categoría', c.categoria) +
-        RN.fila('Racha (todos / sin lluvia)', `${c.racha_sin} / ${c.racha_con} vent.`) +
+        RN.fila('🌧 Racha (todos / s/lluvia)', `${c.racha_sin} / ${c.racha_con} vent.`) +
         RN.fila('Bajo P5 sin lluvia', RN.pct(c.fraccion_con)) +
-        (mk ? `<div class="t-fila"><span style="color:var(--fosforo)">Clic para inspeccionar</span><span></span></div>` : '');
+        (mk ? `<div class="t-fila"><span style="color:var(--rad)">Clic para inspeccionar serie</span><span></span></div>` : '');
       return html;
     }
     return html;
@@ -821,7 +955,6 @@
     tabsEl = RN.q('#mapa-pestanas');
     btnRedEl = RN.q('#mapa-modo-red');
 
-    // Pestañas superiores del lienzo: saltan a la sección correspondiente y transforman el mapa
     if (tabsEl) {
       tabsEl.addEventListener('click', (ev) => {
         const b = ev.target.closest('button[data-sec]');
@@ -879,6 +1012,15 @@
       RN.emit('explorador:abrir', id);
     });
 
+    const recEl = RN.q('#recorrido');
+    if (window.IntersectionObserver && recEl) {
+      const io = new IntersectionObserver((ents) => {
+        enVista = ents.some((e) => e.isIntersecting);
+        if (enVista) asegurarBucle();
+      }, { rootMargin: '100px' });
+      io.observe(recEl);
+    }
+
     if (window.ResizeObserver) {
       const ro = new ResizeObserver(() => redimensionar());
       ro.observe(canvas.parentElement);
@@ -889,7 +1031,6 @@
     transicionar(true);
   }
 
-  /* ============================================================== API PÚBLICA EN RN.mapaRecorrido */
   const SECCIONES_MAPA = new Set(['datos', 'pca', 'grafo', 'pagerank', 'comunidades', 'desvio']);
 
   RN.mapaRecorrido = {

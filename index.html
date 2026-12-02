@@ -3,48 +3,93 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Comunidades de estaciones RadNet · Datos Masivos II</title>
+<title>☢ Comunidades de estaciones RadNet · Datos Masivos II</title>
 <meta name="description" content="Presentación interactiva del proyecto final de Datos Masivos II (UNAM-IIMAS): comunidades de estaciones EPA RadNet según su radiación gamma diaria y desvíos persistentes con control de lluvia.">
 <link rel="stylesheet" href="css/fuentes.css">
 <link rel="stylesheet" href="css/estilos.css">
 </head>
 <body>
 <a class="sr" href="#inicio">Saltar al contenido</a>
-<header class="barra">
-  <a class="marca" href="#/inicio"><b>RadNet · comunidades</b><span>Datos Masivos II</span></a>
-  <nav aria-label="Secciones"><ul class="indice" id="indice"></ul></nav>
-  <span class="paso-ind" id="paso-ind" aria-live="polite"></span>
-  <div class="herr">
-    <button id="btn-explorador" type="button" title="Explorador de estación (E)">Explorar estación<kbd>E</kbd></button>
-    <button id="btn-notas" type="button" aria-pressed="false" title="Notas del orador (N)">Notas<kbd>N</kbd></button>
-    <button id="btn-pantalla" type="button" title="Pantalla completa (F)">Pantalla<kbd>F</kbd></button>
-  </div>
-  <div class="progreso" id="progreso" aria-hidden="true"><i></i></div>
-</header>
+
+<!-- Biblioteca vectorial de símbolos: radiación (ISO 3610), onda gamma, lluvia/lavado, red y radar -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="ico-rad" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="10.6" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".42"/>
+      <circle cx="12" cy="12" r="2.15" fill="currentColor"/>
+      <path d="M13.8,8.88 L16.65,3.95 A9.3,9.3 0 0,1 21.3,12 L15.6,12 A3.6,3.6 0 0,0 13.8,8.88 Z" fill="currentColor"/>
+      <path d="M13.8,8.88 L16.65,3.95 A9.3,9.3 0 0,1 21.3,12 L15.6,12 A3.6,3.6 0 0,0 13.8,8.88 Z" fill="currentColor" transform="rotate(120 12 12)"/>
+      <path d="M13.8,8.88 L16.65,3.95 A9.3,9.3 0 0,1 21.3,12 L15.6,12 A3.6,3.6 0 0,0 13.8,8.88 Z" fill="currentColor" transform="rotate(240 12 12)"/>
+    </symbol>
+    <symbol id="ico-gamma" viewBox="0 0 24 24">
+      <path d="M2 12c2.2 0 2.6-7 4.8-7s2.8 14 5.2 14 2.8-12 5-12 2.4 5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="19.5" cy="7" r="1.6" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-lluvia" viewBox="0 0 24 24">
+      <path d="M6.8 14.5h10.7a3.8 3.8 0 0 0 .4-7.6 5.2 5.2 0 0 0-10-1.4A4.1 4.1 0 0 0 6.8 14.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M8.5 17.2l-1.5 3.6M13 17.2l-1.5 3.6M17.5 17.2l-1.5 3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ico-red" viewBox="0 0 24 24">
+      <path d="M6 7l6 5 6-4M12 12l-5 7M12 12l6 6M6 7l1 12" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".7"/>
+      <circle cx="6" cy="7" r="2.4" fill="currentColor"/>
+      <circle cx="18" cy="8" r="2.4" fill="currentColor"/>
+      <circle cx="12" cy="12" r="2.8" fill="currentColor"/>
+      <circle cx="7" cy="19" r="2.2" fill="currentColor"/>
+      <circle cx="18" cy="18" r="2.2" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-radar" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <circle cx="12" cy="12" r="5.2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2.5 2.5"/>
+      <circle cx="12" cy="12" r="2" fill="currentColor"/>
+      <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<!-- Línea de progreso superior + riel lateral minimalista + controles flotantes discretos (sin barra superior) -->
+<div class="progreso" id="progreso" aria-hidden="true"><i></i></div>
+<nav class="riel-lateral" aria-label="Secciones de la historia"><ul id="indice"></ul></nav>
+<div class="hud-flotante" aria-label="Herramientas rápidas">
+  <span class="paso-ind" id="paso-ind" aria-live="polite">Inicio</span>
+  <button id="btn-explorador" type="button" title="Explorador de estación (E)">Estación <kbd>E</kbd></button>
+  <button id="btn-notas" type="button" aria-pressed="false" title="Notas del orador (N)">Guion <kbd>N</kbd></button>
+  <button id="btn-pantalla" type="button" title="Pantalla completa (F)">Pantalla <kbd>F</kbd></button>
+</div>
 
 <main id="contenido">
 
 <!-- =============================================================== 0 · INICIO -->
 <section class="seccion" id="inicio" data-id="inicio" data-corto="Inicio" data-fase="00">
-  <div class="paso" data-paso="hero">
+  <div class="paso paso-portada" data-paso="hero">
+    <div class="portada-halo" aria-hidden="true">
+      <svg class="trefoil-fondo" viewBox="0 0 24 24"><use href="#ico-rad"/></svg>
+    </div>
     <div class="hero">
       <div>
-        <p class="ceja">Datos Masivos II · UNAM–IIMAS · Proyecto final · 2026</p>
-        <h1 style="margin-top:.9rem">Comunidades de estaciones RadNet según su <em>radiación gamma</em> ambiental</h1>
-        <p class="pregunta">¿Qué estaciones de la red EPA RadNet forman <span class="a">comunidades</span> de comportamiento temporal similar en su radiación gamma diaria, y cuáles se <span class="n">desvían de su comunidad</span> de forma persistente sin que la precipitación local lo explique?</p>
-        <div class="cifras" id="cifras">
-          <div class="cifra"><b class="num" data-fin="127">127</b><span>estaciones analizadas de 140 descargadas</span></div>
-          <div class="cifra"><b class="num" data-fin="9036987">9,036,987</b><span>registros horarios leídos (8 canales gamma)</span></div>
-          <div class="cifra"><b class="num" data-fin="7">7</b><span>comunidades (Louvain, Q&nbsp;=&nbsp;<span class="num" id="h-q">0.730</span>)</span></div>
-          <div class="cifra"><b class="num" data-fin="23" style="color:var(--naranja-claro)">23</b><span>estaciones con desvío persistente sin lluvia</span></div>
+        <div class="insignia-rad">
+          <svg class="ico giro-lento" width="18" height="18"><use href="#ico-rad"/></svg>
+          <span>EPA RADNET · ESPECTROMETRÍA GAMMA + ERA5</span>
+          <svg class="ico ico-agua" width="17" height="17"><use href="#ico-lluvia"/></svg>
         </div>
-        <div class="teclas" aria-label="Atajos de teclado">
-          <span><kbd>←</kbd> <kbd>→</kbd> pasos</span><span><kbd>RePág</kbd> <kbd>AvPág</kbd> pasos</span><span><kbd>F</kbd> pantalla completa</span><span><kbd>N</kbd> notas</span><span><kbd>E</kbd> explorar estación</span>
+        <p class="ceja" style="margin-top:1rem">Datos Masivos II · UNAM–IIMAS · Proyecto final · 2026</p>
+        <h1 style="margin-top:.7rem">Comunidades de estaciones RadNet según su <em>radiación gamma</em> ambiental</h1>
+        <p class="pregunta">¿Qué estaciones de la red EPA RadNet forman <span class="a">comunidades</span> de comportamiento temporal similar en su radiación gamma diaria, y cuáles se <span class="n">desvían de su comunidad</span> de forma persistente sin que la <span class="ll">precipitación local</span> lo explique?</p>
+        <div class="cifras" id="cifras">
+          <div class="cifra"><b class="num" data-fin="127">127</b><span>estaciones analizadas de 140 sensores</span></div>
+          <div class="cifra"><b class="num" data-fin="9036987">9,036,987</b><span>lecturas horarias (8 canales γ)</span></div>
+          <div class="cifra"><b class="num" data-fin="7">7</b><span>comunidades (Louvain, Q&nbsp;=&nbsp;<span class="num" id="h-q">0.730</span>)</span></div>
+          <div class="cifra"><b class="num" data-fin="23" style="color:var(--naranja-claro)">23</b><span>desvíos persistentes aun sin lluvia</span></div>
+        </div>
+        <div class="bajar-pista">
+          <a href="#/datos" class="btn-empezar"><svg class="ico" width="16" height="16"><use href="#ico-rad"/></svg> Iniciar recorrido por la red ↓</a>
+          <div class="teclas" aria-label="Atajos de teclado">
+            <span><kbd>←</kbd> <kbd>→</kbd> slides</span><span><kbd>F</kbd> pantalla</span><span><kbd>N</kbd> guion</span><span><kbd>E</kbd> estación</span>
+          </div>
         </div>
       </div>
       <div class="hero-mapa">
-        <div class="grafica" id="hero-mapa" style="height:min(62vh,640px)"></div>
-        <p class="nota">Puntos: las 140 estaciones en sus coordenadas reales. Los destellos son <b>decorativos</b> (se encienden al azar) y no representan mediciones.</p>
+        <div class="grafica" id="hero-mapa" style="height:min(66vh,660px)"></div>
+        <p class="nota">Centelleos <span style="color:var(--rad)">☢ gamma</span> y pulsos <span style="color:var(--lluvia)">🌧 lluvia</span> decorativos sobre las 140 coordenadas reales de la red.</p>
       </div>
     </div>
   </div>
@@ -57,12 +102,12 @@
     <div class="lienzo-marco">
       <div class="lienzo-barra">
         <div class="lienzo-pestanas" id="mapa-pestanas" role="tablist" aria-label="Transformar mapa por fase">
-          <button type="button" data-sec="datos" class="activo" aria-pressed="true"><small>F0</small>Datos</button>
-          <button type="button" data-sec="pca" aria-pressed="false"><small>F1</small>PCA</button>
-          <button type="button" data-sec="grafo" aria-pressed="false"><small>F2</small>Grafo</button>
-          <button type="button" data-sec="pagerank" aria-pressed="false"><small>F3</small>PageRank</button>
-          <button type="button" data-sec="comunidades" aria-pressed="false"><small>F4</small>Comunidades</button>
-          <button type="button" data-sec="desvio" aria-pressed="false"><small>F5</small>Desvío</button>
+          <button type="button" data-sec="datos" class="activo" aria-pressed="true"><svg class="ico" width="13" height="13"><use href="#ico-rad"/></svg><small>F0</small>Sensores</button>
+          <button type="button" data-sec="pca" aria-pressed="false"><svg class="ico" width="13" height="13"><use href="#ico-gamma"/></svg><small>F1</small>Espectro γ</button>
+          <button type="button" data-sec="grafo" aria-pressed="false"><svg class="ico" width="13" height="13"><use href="#ico-red"/></svg><small>F2</small>Grafo</button>
+          <button type="button" data-sec="pagerank" aria-pressed="false"><svg class="ico" width="13" height="13"><use href="#ico-radar"/></svg><small>F3</small>PageRank</button>
+          <button type="button" data-sec="comunidades" aria-pressed="false"><svg class="ico" width="13" height="13"><use href="#ico-rad"/></svg><small>F4</small>Comunidades</button>
+          <button type="button" data-sec="desvio" aria-pressed="false"><svg class="ico" width="13" height="13"><use href="#ico-lluvia"/></svg><small>F5</small>Desvío y lluvia</button>
         </div>
         <div class="lienzo-modo" id="mapa-modo-red" role="group" aria-label="Disposición espacial o de red" hidden>
           <button type="button" data-red="0" class="activo" aria-pressed="true">En el mapa</button>
@@ -83,13 +128,18 @@
 
 <!-- =============================================================== F0 · DATOS -->
 <section class="seccion" id="datos" data-id="datos" data-corto="Datos" data-fase="F0">
-  <div class="espectro" aria-hidden="true"><div class="barras"></div><span class="fase"><b>F0</b>Datos y calidad</span><span class="linea"></span></div>
-  <div class="paso" data-paso="mapa">
+  <div class="espectro" aria-hidden="true">
+    <span class="emblema-sec"><svg class="ico" width="22" height="22"><use href="#ico-rad"/></svg></span>
+    <div class="barras"></div>
+    <span class="fase"><b>F0</b>Red de monitores y calidad</span>
+    <span class="linea"></span>
+  </div>
+  <div class="paso slide-ligera" data-paso="mapa">
     <div class="cab">
-      <div><p class="ceja">F0 · Ingesta y limpieza <b>· EPA RadNet + ERA5</b></p>
-      <h2 class="titular">De 140 estaciones descargadas, 127 tienen datos suficientes; solo Puerto Rico queda sin cobertura</h2></div>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-rad"/></svg> F0 · Ingesta y limpieza <b>· EPA RadNet + ERA5</b></p>
+      <h2 class="titular">De 140 monitores gamma descargados, 127 tienen datos suficientes; solo Puerto Rico queda sin cobertura</h2></div>
     </div>
-    <p class="lede">Cada estación reporta cada hora conteos gamma en 8 canales de energía (R02–R09, en CPM). Se agregan a <b>mediana diaria</b> (al menos 18 horas válidas) dentro de una ventana común, y se excluyen las estaciones con menos del 60&nbsp;% de días válidos.</p>
+    <p class="lede">Cada detector centelleador reporta cada hora conteos gamma en 8 canales de energía (R02–R09, en CPM). Se agregan a <b>mediana diaria</b> (al menos 18 horas válidas) dentro de una ventana común, y se excluyen las estaciones con menos del 60&nbsp;% de días válidos.</p>
     <div class="panel" style="flex:1;min-height:0">
       <div class="mini-cifras" id="f0-cifras" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
       <h3 style="margin-top:.4rem">Las 13 estaciones excluidas</h3>
@@ -97,9 +147,9 @@
       <p class="fuente">Fuente: <code>resultados/tablas/calidad.csv</code> · tabla 2 del reporte. Pasa el cursor sobre una fila para ubicarla en el mapa.</p>
     </div>
   </div>
-  <div class="paso" data-paso="cobertura">
+  <div class="paso slide-ligera" data-paso="cobertura">
     <div class="cab">
-      <div><p class="ceja">F0 · Cobertura por estación</p>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-rad"/></svg> F0 · Cobertura por estación</p>
       <h2 class="titular">Los huecos de medición son el problema real de los datos</h2></div>
     </div>
     <div class="controles">
@@ -116,11 +166,16 @@
 
 <!-- =============================================================== F1 · PCA -->
 <section class="seccion" id="pca" data-id="pca" data-corto="PCA" data-fase="F1">
-  <div class="espectro" aria-hidden="true"><div class="barras"></div><span class="fase"><b>F1</b>Reducción de dimensionalidad · SVD / PCA</span><span class="linea"></span></div>
-  <div class="paso" data-paso="canales" data-subpasos="2">
+  <div class="espectro" aria-hidden="true">
+    <span class="emblema-sec"><svg class="ico" width="22" height="22"><use href="#ico-gamma"/></svg></span>
+    <div class="barras"></div>
+    <span class="fase"><b>F1</b>Espectro gamma · SVD / PCA</span>
+    <span class="linea"></span>
+  </div>
+  <div class="paso slide-ligera" data-paso="canales" data-subpasos="2">
     <div class="cab">
-      <div><p class="ceja">F1 · Temas 1.2 SVD y 1.3 PCA</p>
-      <h2 class="titular" id="f1-titular">Los 8 canales suben y bajan juntos: una sola serie puede resumirlos</h2></div>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-gamma"/></svg> F1 · Temas 1.2 SVD y 1.3 PCA</p>
+      <h2 class="titular" id="f1-titular">Los 8 canales gamma suben y bajan juntos: una sola serie puede resumirlos</h2></div>
     </div>
     <div class="controles">
       <label class="ctl">Estación (o haz clic en el mapa) <select id="f1-est" aria-label="Estación para ver sus canales en 2023"></select></label>
@@ -130,9 +185,9 @@
     <div class="grafica" id="f1-canales" style="min-height:320px" aria-label="Series diarias de los 8 canales en 2023"></div>
     <p class="fuente" id="f1-fuente">Medianas diarias de 2023 (<code>resultados/datos/diario.parquet</code>) · figura 2 del reporte. Al reducir: canales estandarizados y la componente 1 (<code>series_c1.parquet</code>) · figura 5.</p>
   </div>
-  <div class="paso" data-paso="cargas">
+  <div class="paso slide-ligera" data-paso="cargas">
     <div class="cab">
-      <div><p class="ceja">F1 · Cargas de la componente 1</p>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-gamma"/></svg> F1 · Cargas de la componente 1</p>
       <h2 class="titular">Los canales intermedios (R03–R07) sostienen a c1; R08 y R09 pesan menos porque son más ruidosos</h2></div>
     </div>
     <div class="pila-paso">
@@ -141,9 +196,9 @@
     </div>
     <p class="fuente">Barras: carga media de cada canal en c1 entre las 127 estaciones; bigotes: ± 1 desviación estándar entre estaciones. Fuente: <code>cargas_pca.csv</code> · tabla 4 y figura 16a.</p>
   </div>
-  <div class="paso" data-paso="varianza">
+  <div class="paso slide-ligera" data-paso="varianza">
     <div class="cab">
-      <div><p class="ceja">F1 · Varianza explicada</p>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-gamma"/></svg> F1 · Varianza explicada</p>
       <h2 class="titular">c1 explica en promedio 69.0&nbsp;% de la varianza de los 8 canales, sin sesgo geográfico</h2>
       <p class="nota">Haz clic en una estación del mapa o de la distribución para ver la suya.</p></div>
     </div>
@@ -158,10 +213,15 @@
 
 <!-- =============================================================== F2 · GRAFO -->
 <section class="seccion" id="grafo" data-id="grafo" data-corto="Grafo" data-fase="F2">
-  <div class="espectro" aria-hidden="true"><div class="barras"></div><span class="fase"><b>F2</b>Del tiempo a la red</span><span class="linea"></span></div>
-  <div class="paso" data-paso="variantes">
+  <div class="espectro" aria-hidden="true">
+    <span class="emblema-sec"><svg class="ico" width="22" height="22"><use href="#ico-red"/></svg></span>
+    <div class="barras"></div>
+    <span class="fase"><b>F2</b>Del pulso temporal a la red</span>
+    <span class="linea"></span>
+  </div>
+  <div class="paso slide-ligera" data-paso="variantes">
     <div class="cab">
-      <div><p class="ceja">F2 · ¿Qué versión de la serie correlacionar?</p>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-red"/></svg> F2 · ¿Qué versión de la serie correlacionar?</p>
       <h2 class="titular">Solo las anomalías diarias muestran clima compartido por región: la similitud decae con la distancia</h2></div>
     </div>
     <div class="pila-paso">
@@ -173,9 +233,9 @@
       </div>
     </div>
   </div>
-  <div class="paso" data-paso="red">
+  <div class="paso slide-ligera" data-paso="red">
     <div class="cab">
-      <div><p class="ceja">F2 · Tema 5.1 · Grafo k-NN</p>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-red"/></svg> F2 · Tema 5.1 · Grafo k-NN</p>
       <h2 class="titular">Cada estación se une a sus 5 vecinas más parecidas: 127 nodos, 421 vínculos, una sola red</h2>
       <p class="nota">Pasa el cursor sobre cualquier nodo del mapa (o alterna <b>En el mapa ↔ Como red</b> arriba del mapa) para inspeccionar vecinas y pesos.</p></div>
     </div>
@@ -185,9 +245,9 @@
       <p class="fuente">Peso de arista = correlación de Pearson entre anomalías diarias (solo positivas). Grafo no dirigido (unión de ambos sentidos). Fuente: <code>aristas.csv</code> · figura 8.</p>
     </div>
   </div>
-  <div class="paso" data-paso="sensk">
+  <div class="paso slide-ligera" data-paso="sensk">
     <div class="cab">
-      <div><p class="ceja">F2 · Sensibilidad al número de vecinos</p>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-red"/></svg> F2 · Sensibilidad al número de vecinos</p>
       <h2 class="titular">k&nbsp;=&nbsp;5 es el mejor compromiso: red conexa, modularidad alta y comunidades estables</h2></div>
     </div>
     <div class="grafica" id="f2-sens" style="min-height:320px" aria-label="Sensibilidad a k"></div>
@@ -198,18 +258,23 @@
 
 <!-- =============================================================== F3 · PAGERANK -->
 <section class="seccion" id="pagerank" data-id="pagerank" data-corto="PageRank" data-fase="F3">
-  <div class="espectro" aria-hidden="true"><div class="barras"></div><span class="fase"><b>F3</b>Centralidad · PageRank y análisis espectral</span><span class="linea"></span></div>
-  <div class="paso" data-paso="mapa">
+  <div class="espectro" aria-hidden="true">
+    <span class="emblema-sec"><svg class="ico" width="22" height="22"><use href="#ico-radar"/></svg></span>
+    <div class="barras"></div>
+    <span class="fase"><b>F3</b>Centralidad · PageRank y espectro</span>
+    <span class="linea"></span>
+  </div>
+  <div class="paso slide-ligera" data-paso="mapa">
     <div class="cab">
-      <div><p class="ceja">F3 · Temas 3.1 PageRank y 3.3 pesado de vínculos · α = 0.85</p>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-radar"/></svg> F3 · Temas 3.1 PageRank y 3.3 pesado de vínculos · α = 0.85</p>
       <h2 class="titular">Las estaciones periféricas son las aisladas: Alaska, Hawái, Yaphank y Miami</h2></div>
     </div>
     <div class="panel ajusta" id="f3-listas" style="flex:1"></div>
     <p class="fuente">En el mapa: área proporcional al PageRank; anillo naranja = las 5 más periféricas. Fuente: <code>pagerank.csv</code> · figura 9 y tabla 6.</p>
   </div>
-  <div class="paso" data-paso="ranking">
+  <div class="paso slide-ligera" data-paso="ranking">
     <div class="cab">
-      <div><p class="ceja">F3 · Ranking completo</p>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-radar"/></svg> F3 · Ranking completo</p>
       <h2 class="titular">El PageRank va de 1.28&nbsp;% (Madison) a 0.24&nbsp;% (Yaphank); el promedio es 1/127</h2></div>
     </div>
     <div class="controles">
@@ -220,14 +285,14 @@
         <button type="button" data-k="nombre" aria-pressed="false">Nombre</button>
         <button type="button" data-k="comunidad" aria-pressed="false">Comunidad</button>
       </div>
-      <div class="leyenda"><span class="it"><i class="sw" style="background:var(--azul)"></i>Top 5</span><span class="it"><i class="sw" style="background:var(--naranja)"></i>Bottom 5</span><span class="it"><i class="sw" style="background:#4a5670"></i>Resto</span></div>
+      <div class="leyenda"><span class="it"><i class="sw" style="background:var(--azul)"></i>Top 5</span><span class="it"><i class="sw" style="background:var(--naranja)"></i>Bottom 5</span><span class="it"><i class="sw" style="background:#385249"></i>Resto</span></div>
     </div>
     <div class="grafica tabla-scroll" id="f3-ranking" style="max-height:56vh;min-height:320px" aria-label="Ranking completo de PageRank" tabindex="0"></div>
     <p class="fuente">PageRank en % del tiempo del caminante aleatorio. Al ordenar por Comunidad, el mapa también colorea cada burbuja por su comunidad. Fuente: <code>pagerank.csv</code> · figura 19.</p>
   </div>
-  <div class="paso" data-paso="espectral">
+  <div class="paso slide-ligera" data-paso="espectral">
     <div class="cab">
-      <div><p class="ceja">F3 · Temas 1.1 método de potencias y 3.4 análisis espectral</p>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-radar"/></svg> F3 · Temas 1.1 método de potencias y 3.4 análisis espectral</p>
       <h2 class="titular">El método de potencias converge en 91 iteraciones; la brecha espectral pequeña anticipa comunidades</h2></div>
     </div>
     <div class="pila-paso">
@@ -236,9 +301,9 @@
     </div>
     <p class="fuente">Recalculado con <code>src/vinculos.py</code> sobre <code>grafo.graphml</code> (coincide con <code>pagerank.csv</code>) · figura 18a y sección 2.2.2.</p>
   </div>
-  <div class="paso" data-paso="fuerza">
+  <div class="paso slide-ligera" data-paso="fuerza">
     <div class="cab">
-      <div><p class="ceja">F3 · ¿Hace falta la red dirigida?</p>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-radar"/></svg> F3 · ¿Hace falta la red dirigida?</p>
       <h2 class="titular">PageRank no es solo contar vínculos: Spearman con la fuerza = 0.888 &lt; 0.95, así que basta la red no dirigida</h2></div>
     </div>
     <div class="pila-paso">
@@ -252,10 +317,15 @@
 
 <!-- =============================================================== F4 · COMUNIDADES -->
 <section class="seccion" id="comunidades" data-id="comunidades" data-corto="Comunidades" data-fase="F4">
-  <div class="espectro" aria-hidden="true"><div class="barras"></div><span class="fase"><b>F4</b>Comunidades · Louvain</span><span class="linea"></span></div>
-  <div class="paso" data-paso="mapa">
+  <div class="espectro" aria-hidden="true">
+    <span class="emblema-sec"><svg class="ico giro-lento" width="22" height="22"><use href="#ico-rad"/></svg></span>
+    <div class="barras"></div>
+    <span class="fase"><b>F4</b>Comunidades radiológicas · Louvain</span>
+    <span class="linea"></span>
+  </div>
+  <div class="paso slide-ligera" data-paso="mapa">
     <div class="cab">
-      <div><p class="ceja">F4 · Temas 5.2 y 5.3 · Louvain, γ = 1, mejor de 30 semillas</p>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-rad"/></svg> F4 · Temas 5.2 y 5.3 · Louvain, γ = 1, mejor de 30 semillas</p>
       <h2 class="titular">Siete comunidades que siguen la geografía y el clima, no las fronteras estatales</h2>
       <p class="nota">Haz clic en una comunidad para filtrarla en el mapa, o alterna <b>En el mapa ↔ Como red</b>.</p></div>
     </div>
@@ -265,9 +335,9 @@
     </div>
     <p class="fuente">Louvain no recibe coordenadas: la geografía emerge de la similitud. Fuente: <code>comunidades.csv</code> · figura 10.</p>
   </div>
-  <div class="paso" data-paso="matriz">
+  <div class="paso slide-ligera" data-paso="matriz">
     <div class="cab">
-      <div><p class="ceja">F4 · Estructura modular</p>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-rad"/></svg> F4 · Estructura modular</p>
       <h2 class="titular">La matriz de correlación ordenada por comunidad muestra siete bloques sobre la diagonal</h2></div>
     </div>
     <div class="pila-paso">
@@ -279,17 +349,17 @@
       </div>
     </div>
   </div>
-  <div class="paso" data-paso="gamma">
+  <div class="paso slide-ligera" data-paso="gamma">
     <div class="cab">
-      <div><p class="ceja">F4 · Sensibilidad a la resolución γ</p>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-rad"/></svg> F4 · Sensibilidad a la resolución γ</p>
       <h2 class="titular">El número de comunidades se mantiene en 7 para γ entre 0.5 y 1.25</h2></div>
     </div>
     <div class="grafica" id="f4-gamma" style="min-height:320px" aria-label="Sensibilidad a la resolución"></div>
     <p class="fuente">Fuente: <code>sensibilidad_resolucion.csv</code> · tabla 11 y figura 20b.</p>
   </div>
-  <div class="paso" data-paso="series">
+  <div class="paso slide-ligera" data-paso="series">
     <div class="cab">
-      <div><p class="ceja">F4 · Qué significa pertenecer a una comunidad</p>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-rad"/></svg> F4 · Qué significa pertenecer a una comunidad</p>
       <h2 class="titular">Las estaciones de una comunidad suben y bajan juntas, con trayectorias distintas entre comunidades</h2></div>
     </div>
     <div class="grafica" id="f4-series" style="min-height:330px" aria-label="Series de anomalías de las comunidades 3 y 6"></div>
@@ -300,14 +370,19 @@
 
 <!-- =============================================================== F5 · DESVÍO -->
 <section class="seccion" id="desvio" data-id="desvio" data-corto="Desvío" data-fase="F5">
-  <div class="espectro" aria-hidden="true"><div class="barras"></div><span class="fase"><b>F5</b>Desvío persistente y lluvia</span><span class="linea"></span></div>
-  <div class="paso" data-paso="heatmap">
+  <div class="espectro espectro-lluvia" aria-hidden="true">
+    <span class="emblema-sec lluvia"><svg class="ico" width="22" height="22"><use href="#ico-lluvia"/></svg></span>
+    <div class="barras"></div>
+    <span class="fase"><b>F5</b>Desvío radiactivo y lavado por lluvia</span>
+    <span class="linea"></span>
+  </div>
+  <div class="paso slide-ligera" data-paso="heatmap">
     <div class="cab">
-      <div><p class="ceja">F5 · Tema 5.5 · Correlación con la mediana leave-one-out de la comunidad</p>
+      <div><p class="ceja"><svg class="ico ico-agua" width="15" height="15"><use href="#ico-lluvia"/></svg> F5 · Tema 5.5 · Desvío frente al lavado atmosférico de radón</p>
       <h2 class="titular" id="f5-titular">La mayoría sigue a su comunidad; 23 estaciones se desvían de forma persistente aun sin días de lluvia</h2></div>
       <div class="conmutador" id="f5-lluvia" role="group" aria-label="Variante de días">
-        <button type="button" data-v="con" aria-pressed="true">Sin días de lluvia</button>
-        <button type="button" data-v="sin" aria-pressed="false">Con todos los días</button>
+        <button type="button" data-v="con" aria-pressed="true">☀ Sin días de lluvia</button>
+        <button type="button" data-v="sin" aria-pressed="false">🌧 Con todos los días</button>
       </div>
     </div>
     <div class="pila-paso">
@@ -320,22 +395,22 @@
     </div>
     <p class="fuente" id="f5-fuente-heat"></p>
   </div>
-  <div class="paso" data-paso="lluvia">
+  <div class="paso slide-ligera" data-paso="lluvia">
     <div class="cab">
-      <div><p class="ceja">F5 · ¿La lluvia explica el desvío?</p>
+      <div><p class="ceja"><svg class="ico ico-agua" width="15" height="15"><use href="#ico-lluvia"/></svg> F5 · ¿La lluvia explica el desvío?</p>
       <h2 class="titular">La lluvia explica pocos desvíos: de 27 estaciones marcadas, 20 persisten con y sin control de lluvia</h2></div>
     </div>
     <div class="pila-paso">
       <div class="grafica" id="f5-pesas" style="min-height:360px" aria-label="Racha máxima con y sin días de lluvia"></div>
       <div class="panel sin">
         <div class="grafica" id="f5-disp" style="min-height:260px" aria-label="PageRank contra porcentaje de ventanas bajo el umbral"></div>
-        <p class="fuente">Arriba: figura 13 (<code>desviaciones.csv</code>). Abajo: figura 21; en el mapa lateral se distinguen las que persisten, las que explica la lluvia y las que aparecen al quitarla.</p>
+        <p class="fuente">Arriba: figura 13 (<code>desviaciones.csv</code>). Abajo: figura 21; en el mapa lateral cae lluvia sobre las estaciones explicadas por precipitación.</p>
       </div>
     </div>
   </div>
-  <div class="paso" data-paso="categorias">
+  <div class="paso slide-ligera" data-paso="categorias">
     <div class="cab">
-      <div><p class="ceja">F5 · Catálogo de estaciones marcadas</p>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-rad"/></svg> F5 · Catálogo de estaciones marcadas</p>
       <h2 class="titular">Seis desvíos estructurales y diecisiete episodios: candidatos concretos para revisar</h2>
       <p class="nota">Haz clic en una categoría para filtrarla también en el mapa; en una fila, para ver su serie.</p></div>
     </div>
@@ -352,15 +427,20 @@
 </div><!-- /.recorrido -->
 
 <!-- =============================================================== CIERRE -->
-<section class="seccion" id="cierre" data-id="cierre" data-corto="Cierre" data-fase="→">
-  <div class="espectro" aria-hidden="true"><div class="barras"></div><span class="fase"><b>→</b>Conclusiones</span><span class="linea"></span></div>
-  <div class="paso" data-paso="respuesta">
-    <div class="cab"><div><p class="ceja">Respuesta a la pregunta de investigación</p>
+<section class="seccion seccion-ancha" id="cierre" data-id="cierre" data-corto="Cierre" data-fase="→">
+  <div class="espectro" aria-hidden="true">
+    <span class="emblema-sec"><svg class="ico" width="22" height="22"><use href="#ico-rad"/></svg></span>
+    <div class="barras"></div>
+    <span class="fase"><b>→</b>Síntesis y hallazgos</span>
+    <span class="linea"></span>
+  </div>
+  <div class="paso slide-ligera libre" data-paso="respuesta">
+    <div class="cab"><div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-rad"/></svg> Respuesta a la pregunta de investigación</p>
     <h2 class="titular">Siete comunidades regionales y 23 estaciones que se desvían sin que la lluvia lo explique</h2></div></div>
     <div class="respuestas" id="cierre-respuestas"></div>
   </div>
-  <div class="paso" data-paso="limites">
-    <div class="cab"><div><p class="ceja">Discusión</p>
+  <div class="paso slide-ligera libre" data-paso="limites">
+    <div class="cab"><div><p class="ceja"><svg class="ico ico-agua" width="15" height="15"><use href="#ico-lluvia"/></svg> Discusión</p>
     <h2 class="titular">Seis limitaciones metodológicas y lo que sigue</h2></div></div>
     <ol class="limites">
       <li><b>La precipitación es una aproximación por reanálisis.</b>ERA5 (vía Open-Meteo) en el centro de cada ciudad, no un pluviómetro junto al sensor; las tormentas muy locales pueden no capturarse.</li>
@@ -379,7 +459,7 @@
       </ol>
     </div>
   </div>
-  <div class="paso libre" data-paso="temario">
+  <div class="paso slide-ligera libre" data-paso="temario">
     <div class="cab"><div><p class="ceja">Vinculación con el temario de Datos Masivos II · tabla 1</p>
     <h2 class="titular">Diez temas del programa aplicados, cuatro evaluados y descartados con criterio</h2></div></div>
     <div class="panel"><div id="cierre-temario"></div></div>
@@ -393,12 +473,17 @@
 </section>
 
 <!-- =============================================================== APÉNDICE · CÓMO FUNCIONA -->
-<section class="seccion" id="como-funciona" data-id="como-funciona" data-corto="Cómo funciona" data-fase="Apéndice">
-  <div class="espectro" aria-hidden="true"><div class="barras"></div><span class="fase"><b>A</b>Cómo funciona el método</span><span class="linea"></span></div>
-  <div class="paso libre" data-paso="demo">
-    <div class="cab"><div><p class="ceja">Apéndice · Demostración interactiva</p>
+<section class="seccion seccion-ancha" id="como-funciona" data-id="como-funciona" data-corto="Simulador" data-fase="A">
+  <div class="espectro" aria-hidden="true">
+    <span class="emblema-sec"><svg class="ico" width="22" height="22"><use href="#ico-gamma"/></svg></span>
+    <div class="barras"></div>
+    <span class="fase"><b>A</b>Laboratorio interactivo del método</span>
+    <span class="linea"></span>
+  </div>
+  <div class="paso slide-ligera libre" data-paso="demo">
+    <div class="cab"><div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-rad"/></svg> Apéndice · Demostración interactiva</p>
     <h2 class="titular">El mismo flujo, paso a paso, sobre 31 ciudades simuladas</h2></div></div>
-    <p class="simulado" role="note"><b>DATOS SIMULADOS</b><span>Esta sección reutiliza la lógica de <code>demo_metodologia.html</code>. Los datos se generan al azar con dos casos plantados (lluvia local en Tucson y desacople en Chicago). No son resultados de RadNet.</span></p>
+    <p class="simulado" role="note"><b>☢ DATOS SIMULADOS</b><span>Esta sección reutiliza la lógica de <code>demo_metodologia.html</code>. Los datos se generan al azar con dos casos plantados (🌧 lluvia local en Tucson y ☢ desacople en Chicago). No son resultados de RadNet.</span></p>
     <nav class="cf-fases" id="cf-steps" role="tablist" aria-label="Fases de la demostración"></nav>
     <div class="cf-lab">
       <div class="cf-viz"><svg id="cf-svg" role="img" aria-label="Visualización simulada de la fase seleccionada"></svg></div>
@@ -411,8 +496,8 @@
 </main>
 
 <footer class="pie">
-  <span>Comunidades de estaciones RadNet · Datos Masivos II · UNAM–IIMAS · Esteva Gallegos, León Navarrete, Munive Ramírez</span>
-  <span>Datos: EPA RadNet (conteos gamma horarios) y Open-Meteo / ERA5 (precipitación). Cifras: <code>resultados/</code> · <a href="verificacion.html">verificación de cifras</a></span>
+  <span>☢ Comunidades de estaciones RadNet · Datos Masivos II · UNAM–IIMAS · Esteva Gallegos, León Navarrete, Munive Ramírez</span>
+  <span>Datos: EPA RadNet (conteos gamma horarios) y Open-Meteo / ERA5 (🌧 precipitación). Cifras: <code>resultados/</code> · <a href="verificacion.html">verificación de cifras</a></span>
 </footer>
 
 <aside class="explorador" id="explorador" aria-label="Explorador de estación" aria-hidden="true"></aside>

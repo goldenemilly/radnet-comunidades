@@ -10,9 +10,9 @@
   const iniciadas = new Set();
   let actual = pasos[0];
 
-  /* ---------------- índice */
+  /* ---------------- riel lateral seccional */
   const ind = RN.q('#indice');
-  ind.innerHTML = secciones.map((s) => `<li><a href="#/${s.dataset.id}" data-id="${s.dataset.id}"><small>${s.dataset.fase || ''}</small>${s.dataset.corto}</a></li>`).join('');
+  ind.innerHTML = secciones.map((s) => `<li><a href="#/${s.dataset.id}" data-id="${s.dataset.id}" title="${(s.dataset.fase ? s.dataset.fase + ' · ' : '') + s.dataset.corto}"><b>${s.dataset.fase || '•'}</b><span>${s.dataset.corto}</span></a></li>`).join('');
 
   /* ---------------- inicialización perezosa de cada sección */
   function iniciar(id) {
@@ -65,7 +65,8 @@
     if (RN.mapaRecorrido && RN.mapaRecorrido.esSeccionMapa(p.dataset.seccion)) {
       RN.mapaRecorrido.irEscena(p.dataset.seccion, p.dataset.paso, +p.dataset.sub);
     }
-    const y = p.getBoundingClientRect().top + scrollY - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--barra'));
+    const padTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--barra')) || 22;
+    const y = Math.max(0, p.getBoundingClientRect().top + scrollY - padTop);
     window.scrollTo({ top: y, behavior: suave && !RN.reducido ? 'smooth' : 'auto' });
   }
   RN.irA = function (seccion, k = 0) {

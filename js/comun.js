@@ -47,11 +47,12 @@
   RN.mes = (dt) => fmtM.format(dt).replace(/\./g, '');
   RN.iso = (d) => RN.fechaDia(d).toISOString().slice(0, 10);
 
-  /* ---------------------------------------------------------------- colores */
+  /* ---------------------------------------------------------------- colores (estética espectrometría gamma / Cherenkov / lluvia) */
   RN.C = {
-    azul: '#7c93dc', azulFuerte: '#2b3e84', azulBrillo: '#a9b9ee', naranja: '#e55c25', naranjaClaro: '#f2a27c',
-    gris: '#808080', tinta: '#e7ebf3', tinta2: '#b0b9ca', tinta3: '#8b96aa', linea: '#222c3d', rejilla: '#1a2333',
-    fondo: '#070b12', panel: '#0f1622', fosforo: '#f3ead2', sinDato: '#2a3242', neutro: '#262c38'
+    azul: '#4cc9f0', azulFuerte: '#154c68', azulBrillo: '#90e0ef', naranja: '#ff6624', naranjaClaro: '#ffa463',
+    gris: '#7c8a86', tinta: '#eaf4ee', tinta2: '#a8beb3', tinta3: '#748c81', linea: '#1d362c', rejilla: '#12241d',
+    fondo: '#060c0a', panel: '#0b1612', fosforo: '#a8ff3e', rad: '#a8ff3e', lluvia: '#38bdf8',
+    sinDato: '#1d2d27', neutro: '#1a2824'
   };
   // 7 comunidades: categórico validado para fondo oscuro (banda de luminosidad, croma, CVD en pares geográficamente vecinos)
   RN.COM = ['#d28e05', '#0aac23', '#00a888', '#9887ef', '#e24d8b', '#a89a2a', '#3a9fd8'];

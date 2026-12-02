@@ -56,7 +56,7 @@
   }
 
   /* ------------------------------------------------ matriz */
-  const divergente = d3.scaleLinear().domain([-0.3, 0.2, 0.7]).range([C.naranja, '#262c38', '#8fa6f0']).clamp(true);
+  const divergente = d3.scaleLinear().domain([-0.3, 0.2, 0.7]).range([C.naranja, C.neutro, C.azul]).clamp(true);
   function matriz() {
     const cont = RN.q('#f4-matriz');
     const { w, h } = RN.medir(cont, 320);
