@@ -100,25 +100,11 @@
 <div class="recorrido" id="recorrido">
   <aside class="recorrido-mapa" aria-label="Mapa persistente de estaciones RadNet">
     <div class="lienzo-marco">
-      <div class="lienzo-barra">
-        <div class="lienzo-pestanas" id="mapa-pestanas" role="tablist" aria-label="Transformar mapa por fase">
-          <button type="button" data-sec="datos" class="activo" aria-pressed="true"><svg class="ico" width="13" height="13"><use href="#ico-rad"/></svg><small>F0</small>Sensores</button>
-          <button type="button" data-sec="pca" aria-pressed="false"><svg class="ico" width="13" height="13"><use href="#ico-gamma"/></svg><small>F1</small>Espectro γ</button>
-          <button type="button" data-sec="grafo" aria-pressed="false"><svg class="ico" width="13" height="13"><use href="#ico-red"/></svg><small>F2</small>Grafo</button>
-          <button type="button" data-sec="pagerank" aria-pressed="false"><svg class="ico" width="13" height="13"><use href="#ico-radar"/></svg><small>F3</small>PageRank</button>
-          <button type="button" data-sec="comunidades" aria-pressed="false"><svg class="ico" width="13" height="13"><use href="#ico-rad"/></svg><small>F4</small>Comunidades</button>
-          <button type="button" data-sec="desvio" aria-pressed="false"><svg class="ico" width="13" height="13"><use href="#ico-lluvia"/></svg><small>F5</small>Desvío y lluvia</button>
-        </div>
-        <div class="lienzo-modo" id="mapa-modo-red" role="group" aria-label="Disposición espacial o de red" hidden>
-          <button type="button" data-red="0" class="activo" aria-pressed="true">En el mapa</button>
-          <button type="button" data-red="1" aria-pressed="false">Como red</button>
-        </div>
-      </div>
       <div class="lienzo-caja">
         <canvas id="mapa-lienzo" role="img" aria-label="Mapa dinámico de las estaciones EPA RadNet a través de las fases F0 a F5"></canvas>
       </div>
       <div class="lienzo-pie">
-        <div class="lienzo-etiqueta" id="mapa-etiqueta" aria-live="polite">F0 · Calidad de datos</div>
+        <div class="lienzo-etiqueta" id="mapa-etiqueta" aria-live="polite">☢ F0 · Monitores gamma</div>
         <div class="lienzo-leyenda" id="mapa-leyenda"></div>
       </div>
     </div>
@@ -237,7 +223,7 @@
     <div class="cab">
       <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-red"/></svg> F2 · Tema 5.1 · Grafo k-NN</p>
       <h2 class="titular">Cada estación se une a sus 5 vecinas más parecidas: 127 nodos, 421 vínculos, una sola red</h2>
-      <p class="nota">Pasa el cursor sobre cualquier nodo del mapa (o alterna <b>En el mapa ↔ Como red</b> arriba del mapa) para inspeccionar vecinas y pesos.</p></div>
+      <p class="nota">Pasa el cursor sobre cualquier estación del mapa para iluminar sus vecinas y pesos de correlación.</p></div>
     </div>
     <div class="panel" style="flex:1;min-height:0">
       <div class="mini-cifras" id="f2-cifras" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
@@ -323,17 +309,28 @@
     <span class="fase"><b>F4</b>Comunidades radiológicas · Louvain</span>
     <span class="linea"></span>
   </div>
+  <div class="paso slide-ligera" data-paso="red">
+    <div class="cab">
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-red"/></svg> F4 · Temas 5.2 y 5.3 · Primero como red pura (sin coordenadas)</p>
+      <h2 class="titular">En el grafo de similitud, Louvain descubre siete vecindarios sin saber dónde está cada estación</h2></div>
+    </div>
+    <p class="lede">Aquí el mapa desaparece y cada estación se acomoda únicamente por la fuerza de sus <b>421 vínculos de correlación gamma</b> (γ&nbsp;=&nbsp;1, mejor de 30 semillas). Sin recibir latitud ni longitud, emergen <b>7 constelaciones densas</b> unidas solo por puentes débiles.</p>
+    <div class="panel ajusta" style="margin-top:.3rem">
+      <div class="mini-cifras" id="f4-cifras"></div>
+      <p class="nota" style="margin-top:.4rem;color:var(--rad)">↓ Avanza a la siguiente slide para ver cómo estas 7 constelaciones regresan y mutan sobre el mapa.</p>
+    </div>
+    <p class="fuente">Partición que maximiza la modularidad ponderada de Newman–Girvan. Fuente: <code>comunidades.csv</code> · sección 2.3.</p>
+  </div>
   <div class="paso slide-ligera" data-paso="mapa">
     <div class="cab">
-      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-rad"/></svg> F4 · Temas 5.2 y 5.3 · Louvain, γ = 1, mejor de 30 semillas</p>
-      <h2 class="titular">Siete comunidades que siguen la geografía y el clima, no las fronteras estatales</h2>
-      <p class="nota">Haz clic en una comunidad para filtrarla en el mapa, o alterna <b>En el mapa ↔ Como red</b>.</p></div>
+      <div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-rad"/></svg> F4 · De la red al territorio</p>
+      <h2 class="titular">Al mutar de vuelta al mapa, esos siete vecindarios trazan regiones climáticas continuas</h2>
+      <p class="nota">Los puntos conservan el color y símbolo de su constelación y vuelven a sus coordenadas reales. Haz clic en una comunidad para aislarla.</p></div>
     </div>
     <div class="panel ajusta" style="flex:1">
-      <div class="mini-cifras" id="f4-cifras"></div>
       <div class="leyenda-com" id="f4-leyenda" role="group" aria-label="Filtrar comunidades"></div>
     </div>
-    <p class="fuente">Louvain no recibe coordenadas: la geografía emerge de la similitud. Fuente: <code>comunidades.csv</code> · figura 10.</p>
+    <p class="fuente">Las fronteras emergen del pulso radiológico y el clima regional, no de los límites estatales. Fuente: <code>comunidades.csv</code> · figura 10.</p>
   </div>
   <div class="paso slide-ligera" data-paso="matriz">
     <div class="cab">

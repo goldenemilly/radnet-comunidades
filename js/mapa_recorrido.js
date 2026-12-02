@@ -65,26 +65,47 @@
     largo: 9 + (k % 5) * 3
   }));
 
-  // Posiciones del grafo de fuerzas (modo Red) en coordenadas del mundo [X0..X1, Y0..Y1]
+  // Posiciones del grafo de fuerzas (modo Red en F4): 7 constelaciones modulares puras sin mapa geográfico
   let posGrafo = null;
   function obtenerPosGrafo() {
     if (posGrafo) return posGrafo;
-    const nodosSim = F2.nodos.map((id) => {
-      const e = RN.est.get(id);
-      return { id, x: e.x, y: e.y, x0: e.x, y0: e.y };
+    const cxW = (X0 + X1) / 2, cyW = (Y0 + Y1) / 2;
+    const rx = (X1 - X0) * 0.31, ry = (Y1 - Y0) * 0.30;
+    // Ordenar los 7 atractores por ángulo medio para minimizar cruces entre comunidades vecinas
+    const comAng = d3.range(1, 8).map((c) => {
+      const ms = F2.nodos.map((id) => RN.est.get(id)).filter((e) => e.comunidad === c);
+      const mx = RN.media(ms.map((e) => e.x)) - cxW, my = RN.media(ms.map((e) => e.y)) - cyW;
+      return { c, ang: Math.atan2(my, mx) };
+    }).sort((a, b) => a.ang - b.ang);
+    const centroCom = new Map();
+    comAng.forEach((o, k) => {
+      const th = -Math.PI * 0.85 + (k / 7) * Math.PI * 2;
+      centroCom.set(o.c, [cxW + rx * Math.cos(th), cyW + ry * Math.sin(th)]);
     });
-    const linksSim = F2.aristas.map(([source, target, w]) => ({ source, target, w }));
+
+    const nodosSim = F2.nodos.map((id, gi) => {
+      const e = RN.est.get(id), [tx, ty] = centroCom.get(e.comunidad);
+      const jit = ((gi * 0.6180339) % 1) * Math.PI * 2;
+      return { id, c: e.comunidad, x: tx + Math.cos(jit) * 0.04, y: ty + Math.sin(jit) * 0.04, tx, ty };
+    });
+    const linksSim = F2.aristas.map(([source, target, w]) => {
+      const misma = nodosSim[source].c === nodosSim[target].c;
+      return { source, target, w, misma };
+    });
     const sim = d3.forceSimulation(nodosSim)
-      .force('link', d3.forceLink(linksSim).distance((l) => 0.12 * (1.15 - (l.w - wMin) / (wMax - wMin + 1e-6))).strength((l) => 0.38 + 0.45 * ((l.w - wMin) / (wMax - wMin + 1e-6))))
-      .force('charge', d3.forceManyBody().strength(-0.0024))
-      .force('geoX', d3.forceX((d) => d.x0).strength(0.06))
-      .force('geoY', d3.forceY((d) => d.y0).strength(0.06))
-      .force('collide', d3.forceCollide(0.022))
+      .force('link', d3.forceLink(linksSim)
+        .distance((l) => (l.misma ? 0.048 : 0.19) * (1.15 - 0.35 * ((l.w - wMin) / (wMax - wMin + 1e-6))))
+        .strength((l) => (l.misma ? 0.68 : 0.09)))
+      .force('charge', d3.forceManyBody().strength(-0.0014))
+      .force('clusterX', d3.forceX((d) => d.tx).strength(0.28))
+      .force('clusterY', d3.forceY((d) => d.ty).strength(0.28))
+      .force('collide', d3.forceCollide(0.023))
       .stop();
-    for (let i = 0; i < 260; i++) sim.tick();
+    for (let i = 0; i < 300; i++) sim.tick();
+
     const xs = nodosSim.map((d) => d.x), ys = nodosSim.map((d) => d.y);
     const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-    const padX = 0.08, padY = 0.08;
+    const padX = 0.09, padY = 0.09;
     const gx = new Float32Array(N), gy = new Float32Array(N);
     ests.forEach((e, i) => { gx[i] = e.x; gy[i] = e.y; });
     nodosSim.forEach((d, gi) => {
@@ -92,7 +113,17 @@
       gx[i] = X0 + padX + ((d.x - minX) / (maxX - minX || 1)) * (X1 - X0 - 2 * padX);
       gy[i] = Y0 + padY + ((d.y - minY) / (maxY - minY || 1)) * (Y1 - Y0 - 2 * padY);
     });
-    posGrafo = { gx, gy };
+    // Centroides de etiqueta por comunidad en el espacio del grafo
+    const etiquetasRed = d3.range(1, 8).map((c) => {
+      const idxs = F2.nodos.map((id) => idxEst.get(id)).filter((i) => RN.est.get(ests[i].id).comunidad === c);
+      return {
+        c,
+        x: RN.media(idxs.map((i) => gx[i])),
+        y: Math.max(...idxs.map((i) => gy[i])) + 0.032,
+        texto: `C${c} · ${regionCom(c).split(' y ')[0]}`
+      };
+    });
+    posGrafo = { gx, gy, etiquetasRed };
     return posGrafo;
   }
 
@@ -145,12 +176,11 @@
     }
     return {
       x, y, r, a, color, anillo, anilloColor, cruz, forma,
-      capas: { contorno: usarRed ? 0.06 : 1, aristas: 0, aristasIntra: 0, lluvia: 0 },
+      capas: { contorno: usarRed ? 0 : 1, aristas: 0, aristasIntra: 0, lluvia: 0, etqRed: usarRed ? 1 : 0 },
       emisoresPulso: [],
       anotaciones: [],
       etiqueta: '',
       leyendaHTML: '',
-      permiteRed: false,
       estSeleccionada: -1
     };
   }
@@ -250,10 +280,7 @@
 
     /* ============================================================ F2 · GRAFO */
     if (s === 'grafo') {
-      const permiteRed = p === 'red';
-      const usarRed = permiteRed && params.modoRed;
-      const e = estadoBase(usarRed);
-      e.permiteRed = permiteRed;
+      const e = estadoBase(false);
       if (p === 'variantes') {
         e.capas.aristas = 0.18;
         ests.forEach((st, i) => {
@@ -265,7 +292,7 @@
         e.etiqueta = '◈ F2 · Anomalías diarias de radiación: contraste espacial = 0.559';
         e.leyendaHTML = `<span class="lm-it"><i class="lm-dot" style="background:${C.fosforo}"></i>127 series de anomalías γ</span>`;
       } else if (p === 'red') {
-        e.capas.aristas = usarRed ? 0.72 : 0.58;
+        e.capas.aristas = 0.58;
         ests.forEach((st, i) => {
           if (st.excluida) return;
           const deg = ady[i].length;
@@ -273,7 +300,7 @@
           e.a[i] = 0.94;
           pintar(e, i, cAz);
         });
-        e.etiqueta = usarRed ? '◈ F2 · Topología del grafo k-NN (fuerzas sin coordenadas)' : '◈ F2 · Grafo k-NN sobre el mapa · 127 nodos y 421 vínculos';
+        e.etiqueta = '◈ F2 · Grafo k-NN sobre el mapa · 127 nodos y 421 vínculos';
         e.leyendaHTML = `<span class="lm-it"><i class="lm-dot" style="background:${C.azul}"></i>Monitor (grado medio 6.63)</span>` +
           `<span class="lm-it"><i class="lm-line"></i>Correlación r &gt; 0 (k = 5)</span>`;
       } else {
@@ -349,14 +376,12 @@
       return e;
     }
 
-    /* ============================================================ F4 · COMUNIDADES */
+    /* ============================================================ F4 · COMUNIDADES (Slide 1: Red pura → Slide 2+: Mapa) */
     if (s === 'comunidades') {
-      const permiteRed = p === 'mapa' || p === 'matriz';
-      const usarRed = permiteRed && params.modoRed;
+      const usarRed = p === 'red';
       const e = estadoBase(usarRed);
-      e.permiteRed = permiteRed;
-      e.capas.aristas = usarRed ? 0.58 : 0.3;
-      e.capas.aristasIntra = 0.78;
+      e.capas.aristas = usarRed ? 0.68 : 0.3;
+      e.capas.aristasIntra = usarRed ? 0.85 : 0.78;
       const solo36 = p === 'series';
       ests.forEach((st, i) => {
         if (st.excluida) return;
@@ -364,14 +389,14 @@
         const activa = solo36 ? (c === 3 || c === 6) : params.comsF4.has(c);
         pintar(e, i, rgb(RN.colorCom(c)));
         e.forma[i] = c;
-        e.r[i] = activa ? (solo36 ? 6.4 : 5.8) : 3.4;
+        e.r[i] = activa ? (solo36 ? 6.4 : (usarRed ? 6.1 : 5.8)) : 3.4;
         e.a[i] = activa ? 0.96 : 0.12;
       });
       e.etiqueta = solo36
         ? '☢ F4 · Comunidades 3 (Noreste) y 6 (Grandes Lagos): pulso gamma sincronizado'
         : usarRed
-        ? '☢ F4 · 7 comunidades de Louvain en el grafo de similitud (Q = 0.730)'
-        : `☢ F4 · 7 comunidades radiológicas regionales sin coordenadas (Q = ${RN.num(F4.modularidad, 3)})`;
+        ? '◈ F4 · En la red pura: 7 constelaciones de similitud (Q = 0.730, sin coordenadas)'
+        : `☢ F4 · De vuelta al mapa: 7 regiones climáticas continuas (Q = ${RN.num(F4.modularidad, 3)})`;
       e.leyendaHTML = d3.range(1, 8).map((c) => `<span class="lm-it" style="opacity:${(solo36 ? (c === 3 || c === 6) : params.comsF4.has(c)) ? 1 : 0.35}"><i class="lm-dot" style="background:${RN.colorCom(c)}"></i>C${c}</span>`).join('');
       return e;
     }
@@ -461,10 +486,10 @@
   }
 
   /* ============================================================== MOTOR DE ANIMACIÓN Y AMBIENTE */
-  const DURACION = 900;
+  const DURACION = 1050;
   const suavizar = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-  let canvas = null, etqEl = null, leyEl = null, tabsEl = null, btnRedEl = null;
+  let canvas = null, etqEl = null, leyEl = null;
   let estado = null, origen = null, destino = null;
   let inicio = 0, raf = 0, rafAmb = 0, enVista = true;
   let pulsos = []; // ondas ambientales { i, t0, color }
@@ -773,6 +798,24 @@
       ctx.fillStyle = an.color || C.tinta;
       ctx.fillText(an.texto, tx, ty);
     });
+
+    // 4b. Etiquetas de constelación cuando se está en vista de Red pura (F4 slide 1)
+    if ((estado.capas.etqRed || 0) > 0.04 && posGrafo && posGrafo.etiquetasRed) {
+      ctx.save();
+      ctx.globalAlpha = estado.capas.etqRed;
+      ctx.font = '600 11.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      posGrafo.etiquetasRed.forEach((er) => {
+        if (!params.comsF4.has(er.c)) return;
+        const tx = px(er.x), ty = Math.max(16, Math.min(h - 12, py(er.y)));
+        ctx.strokeStyle = C.fondo;
+        ctx.lineWidth = 4;
+        ctx.strokeText(er.texto, tx, ty);
+        ctx.fillStyle = RN.colorCom(er.c);
+        ctx.fillText(er.texto, tx, ty);
+      });
+      ctx.restore();
+    }
   }
 
   function interpolarPaso(ahora) {
@@ -828,20 +871,6 @@
   function actualizarHUD(esc) {
     if (etqEl) etqEl.textContent = esc.etiqueta;
     if (leyEl) leyEl.innerHTML = esc.leyendaHTML;
-    if (tabsEl) {
-      RN.qa('button[data-sec]', tabsEl).forEach((b) => {
-        b.classList.toggle('activo', b.dataset.sec === params.seccion);
-        b.setAttribute('aria-pressed', b.dataset.sec === params.seccion);
-      });
-    }
-    if (btnRedEl) {
-      btnRedEl.hidden = !esc.permiteRed;
-      RN.qa('button[data-red]', btnRedEl).forEach((b) => {
-        const on = (b.dataset.red === '1') === params.modoRed;
-        b.classList.toggle('activo', on);
-        b.setAttribute('aria-pressed', on);
-      });
-    }
   }
 
   function transicionar(instantaneo = false) {
@@ -877,7 +906,7 @@
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
-    const padX = 18, padTop = 36, padBot = 38;
+    const padX = 18, padTop = 22, padBot = 24;
     const k = Math.min((w - 2 * padX) / (X1 - X0), (h - padTop - padBot) / (Y1 - Y0));
     const ox = padX + ((w - 2 * padX) - k * (X1 - X0)) / 2;
     const oy = padTop + ((h - padTop - padBot) - k * (Y1 - Y0)) / 2;
@@ -952,27 +981,6 @@
     if (!canvas) return;
     etqEl = RN.q('#mapa-etiqueta');
     leyEl = RN.q('#mapa-leyenda');
-    tabsEl = RN.q('#mapa-pestanas');
-    btnRedEl = RN.q('#mapa-modo-red');
-
-    if (tabsEl) {
-      tabsEl.addEventListener('click', (ev) => {
-        const b = ev.target.closest('button[data-sec]');
-        if (!b) return;
-        RN.irA(b.dataset.sec, 0);
-      });
-    }
-    if (btnRedEl) {
-      btnRedEl.addEventListener('click', (ev) => {
-        const b = ev.target.closest('button[data-red]');
-        if (!b) return;
-        const nuevoModo = b.dataset.red === '1';
-        if (params.modoRed !== nuevoModo) {
-          params.modoRed = nuevoModo;
-          transicionar(false);
-        }
-      });
-    }
 
     canvas.addEventListener('pointermove', (ev) => {
       const i = nodoMasCercano(ev);
