@@ -54,6 +54,7 @@
   <button id="btn-explorador" type="button" title="Explorador de estación (E)">Estación <kbd>E</kbd></button>
   <button id="btn-notas" type="button" aria-pressed="false" title="Notas del orador (N)">Guion <kbd>N</kbd></button>
   <button id="btn-pantalla" type="button" title="Pantalla completa (F)">Pantalla <kbd>F</kbd></button>
+  <a class="hud-lab" href="laboratorio.html" title="Laboratorio para el grupo">🧪 Laboratorio</a>
 </div>
 
 <main id="contenido">
@@ -416,6 +417,9 @@
       <div class="tabla-scroll" id="f5-tabla" style="max-height:46vh"></div>
     </div>
     <p class="fuente">Racha s/c y c/c: racha máxima de ventanas consecutivas bajo P5 con todos los días y sin días lluviosos. % bajo P5: ventanas bajo el umbral sin lluvia. Fuente: <code>desviaciones.csv</code> · tablas 8 y 12.</p>
+    <div style="margin-top:.35rem">
+      <a href="laboratorio.html" class="btn-empezar"><svg class="ico" width="16" height="16"><use href="#ico-rad"/></svg> Iniciar actividad con el grupo: Búnker de Crisis Gamma →</a>
+    </div>
   </div>
   <div class="guion">Para cada estación medimos, en 192 ventanas de 90 días, su correlación con la mediana de su comunidad sin contarla a ella. Si queda bajo el percentil 5 de la red durante 6 ventanas seguidas, unos 165 días, es un desvío persistente. Sin días de lluvia quedan 23: 6 estructurales, como Alaska, Hawái, Yaphank y Little Rock, y 17 episodios. La lluvia explica solo 4 casos.</div>
 </section>
@@ -423,78 +427,11 @@
   </div><!-- /.recorrido-pasos -->
 </div><!-- /.recorrido -->
 
-<!-- =============================================================== CIERRE -->
-<section class="seccion seccion-ancha" id="cierre" data-id="cierre" data-corto="Cierre" data-fase="→">
-  <div class="espectro" aria-hidden="true">
-    <span class="emblema-sec"><svg class="ico" width="22" height="22"><use href="#ico-rad"/></svg></span>
-    <div class="barras"></div>
-    <span class="fase"><b>→</b>Síntesis y hallazgos</span>
-    <span class="linea"></span>
-  </div>
-  <div class="paso slide-ligera libre" data-paso="respuesta">
-    <div class="cab"><div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-rad"/></svg> Respuesta a la pregunta de investigación</p>
-    <h2 class="titular">Siete comunidades regionales y 23 estaciones que se desvían sin que la lluvia lo explique</h2></div></div>
-    <div class="respuestas" id="cierre-respuestas"></div>
-  </div>
-  <div class="paso slide-ligera libre" data-paso="limites">
-    <div class="cab"><div><p class="ceja"><svg class="ico ico-agua" width="15" height="15"><use href="#ico-lluvia"/></svg> Discusión</p>
-    <h2 class="titular">Seis limitaciones metodológicas y lo que sigue</h2></div></div>
-    <ol class="limites">
-      <li><b>La precipitación es una aproximación por reanálisis.</b>ERA5 (vía Open-Meteo) en el centro de cada ciudad, no un pluviómetro junto al sensor; las tormentas muy locales pueden no capturarse.</li>
-      <li><b>El umbral de desvío es relativo a la red.</b>Por construcción, el 5&nbsp;% de las combinaciones estación–ventana queda bajo P5; lo que se interpreta es la persistencia (6 ventanas, ≈ 165 días).</li>
-      <li><b>El desvío no identifica la causa.</b>Puede ser cambio de detector, recalibración, mantenimiento, una obra cercana o un fenómeno local: RadNet no publica bitácoras de los equipos.</li>
-      <li><b>Alaska y Hawái están aislados.</b>No tienen una comunidad climática cercana; el grafo k-NN los une a la comunidad 1 con vínculos débiles y su desvío estructural refleja ese aislamiento.</li>
-      <li><b>Centralidad y desvío no son independientes.</b>PageRank y la correlación móvil salen de la misma similitud entre anomalías diarias; dan visiones complementarias, no pruebas separadas.</li>
-      <li><b>Coordenadas aproximadas.</b>Son las del centro geocodificado de cada ciudad, no las del gabinete de la EPA.</li>
-    </ol>
-    <div class="panel" style="margin-top:.6rem">
-      <h3>Trabajo futuro</h3>
-      <ol style="margin:.2rem 0 0;padding-left:1.3rem;color:var(--tinta-2);font-size:.9rem">
-        <li>Incorporar covariables meteorológicas: presión atmosférica, cobertura de nieve y humedad del suelo, que modulan la exhalación de radón.</li>
-        <li>Redes dinámicas por año para ver si las fronteras de las comunidades cambian con las estaciones del año.</li>
-        <li>Cruzar los episodios detectados con registros de mantenimiento de la EPA o pluviómetros de superficie de la NOAA.</li>
-      </ol>
-    </div>
-  </div>
-  <div class="paso slide-ligera libre" data-paso="temario">
-    <div class="cab"><div><p class="ceja">Vinculación con el temario de Datos Masivos II · tabla 1</p>
-    <h2 class="titular">Diez temas del programa aplicados, cuatro evaluados y descartados con criterio</h2></div></div>
-    <div class="panel"><div id="cierre-temario"></div></div>
-    <div style="margin-top:1rem">
-      <p class="ceja" style="margin-bottom:.6rem">Equipo</p>
-      <div class="equipo"><span>Esteva Gallegos Carlos Fabián</span><span>León Navarrete Adam Edmundo</span><span>Munive Ramírez Ibrahim</span></div>
-      <p class="nota" style="margin-top:.6rem">Licenciatura en Ciencia de Datos · Datos Masivos II · UNAM–IIMAS · Ciudad de México, 2026</p>
-    </div>
-  </div>
-  <div class="guion">Respondemos las dos partes: las 127 estaciones forman 7 comunidades regionales estables, y 23 se desvían de forma persistente aun quitando los días de lluvia. La lluvia explica solo 4 de 27 casos. Las limitaciones más importantes: la lluvia es de reanálisis, el umbral es relativo y el desvío no dice su causa.</div>
-</section>
-
-<!-- =============================================================== APÉNDICE · CÓMO FUNCIONA -->
-<section class="seccion seccion-ancha" id="como-funciona" data-id="como-funciona" data-corto="Simulador" data-fase="A">
-  <div class="espectro" aria-hidden="true">
-    <span class="emblema-sec"><svg class="ico" width="22" height="22"><use href="#ico-gamma"/></svg></span>
-    <div class="barras"></div>
-    <span class="fase"><b>A</b>Laboratorio interactivo del método</span>
-    <span class="linea"></span>
-  </div>
-  <div class="paso slide-ligera libre" data-paso="demo">
-    <div class="cab"><div><p class="ceja"><svg class="ico" width="14" height="14"><use href="#ico-rad"/></svg> Apéndice · Demostración interactiva</p>
-    <h2 class="titular">El mismo flujo, paso a paso, sobre 31 ciudades simuladas</h2></div></div>
-    <p class="simulado" role="note"><b>☢ DATOS SIMULADOS</b><span>Esta sección reutiliza la lógica de <code>demo_metodologia.html</code>. Los datos se generan al azar con dos casos plantados (🌧 lluvia local en Tucson y ☢ desacople en Chicago). No son resultados de RadNet.</span></p>
-    <nav class="cf-fases" id="cf-steps" role="tablist" aria-label="Fases de la demostración"></nav>
-    <div class="cf-lab">
-      <div class="cf-viz"><svg id="cf-svg" role="img" aria-label="Visualización simulada de la fase seleccionada"></svg></div>
-      <aside class="cf-aside" id="cf-aside"></aside>
-    </div>
-  </div>
-  <div class="guion">Si hay preguntas sobre el método, esta demostración usa datos simulados para mostrar qué hace cada parámetro: k, α, la resolución y el umbral. Tiene dos casos plantados: Tucson se marca por lluvia local y deja de marcarse al excluir los días de lluvia; Chicago se desacopla de verdad y sigue marcada.</div>
-</section>
-
 </main>
 
 <footer class="pie">
   <span>☢ Comunidades de estaciones RadNet · Datos Masivos II · UNAM–IIMAS · Esteva Gallegos, León Navarrete, Munive Ramírez</span>
-  <span>Datos: EPA RadNet (conteos gamma horarios) y Open-Meteo / ERA5 (🌧 precipitación). Cifras: <code>resultados/</code> · <a href="verificacion.html">verificación de cifras</a></span>
+  <span>Datos: EPA RadNet (conteos gamma horarios) y Open-Meteo / ERA5 (🌧 precipitación). Cifras: <code>resultados/</code> · <a href="verificacion.html">verificación de cifras</a> · <a href="laboratorio.html">🧪 laboratorio (actividad en grupo)</a></span>
 </footer>
 
 <aside class="explorador" id="explorador" aria-label="Explorador de estación" aria-hidden="true"></aside>
@@ -516,8 +453,6 @@
 <script src="js/f3_pagerank.js"></script>
 <script src="js/f4_comunidades.js"></script>
 <script src="js/f5_desvio.js"></script>
-<script src="js/cierre.js"></script>
-<script src="js/como_funciona.js"></script>
 <script src="js/explorador.js"></script>
 <script src="js/nav.js"></script>
 </body>

@@ -135,6 +135,17 @@ button, select, input { font: inherit; color: inherit; }
   border-color: var(--rad);
   color: var(--tinta);
 }
+.hud-lab {
+  background: rgba(168, 255, 62, 0.14);
+  border: 1px solid var(--rad);
+  border-radius: 999px;
+  padding: .24rem .62rem;
+  text-decoration: none;
+  font: 600 .68rem/1.2 var(--mono);
+  color: var(--rad);
+  transition: background .16s, transform .16s;
+}
+.hud-lab:hover { background: rgba(168, 255, 62, 0.26); transform: translateY(-1px); }
 .paso-ind { font: 500 .68rem/1 var(--mono); color: var(--rad); white-space: nowrap; margin-right: .2rem; }
 
 /* ------------------------------------------------------------------ secciones y tarjetas slide continuas */
