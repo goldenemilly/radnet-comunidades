@@ -1,0 +1,928 @@
+/* Mapa lateral persistente (inspirado en MapaLienzo.jsx + escenas.jsx de energia_datosmasivos/web):
+   Un único lienzo Canvas 2D de alta densidad acompaña las fases F0–F5. Al cambiar de pestaña, de paso
+   o de control (umbral de cobertura, estación en PCA, vista Mapa ↔ Red, orden en PageRank, filtro de
+   comunidades o variante con/sin lluvia en F5), las 140 estaciones interpolan suavemente posición (x, y),
+   radio, color RGB, opacidad, forma/marca y capas (contorno geográfico y las 421 aristas del grafo k-NN). */
+(function () {
+  'use strict';
+  const RN = window.RN, D = RN.D, C = RN.C;
+  const ests = D.base.estaciones; // 140 estaciones
+  const N = ests.length;
+  const idxEst = new Map(ests.map((e, i) => [e.id, i]));
+  const M = D.base.mapa;
+  const [X0, X1] = M.xlim, [Y0, Y1] = M.ylim;
+  const trazosEstados = M.estados.map((s) => new Path2D(s.d));
+
+  // Índices del grafo F2 (127 estaciones analizadas) mapeados al arreglo global de 140 estaciones
+  const F1 = D.f1, F2 = D.f2, F3 = D.f3, F4 = D.f4, F5 = D.f5;
+  const gToEst = F2.nodos.map((id) => idxEst.get(id));
+  const estToG = new Map(F2.nodos.map((id, gi) => [idxEst.get(id), gi]));
+  const aristas = F2.aristas.map(([a, b, w]) => [gToEst[a], gToEst[b], w]);
+  const wMin = d3.min(aristas, (a) => a[2]), wMax = d3.max(aristas, (a) => a[2]);
+  const ady = Array.from({ length: N }, () => []);
+  aristas.forEach(([u, v, w], k) => { ady[u].push([v, w, k]); ady[v].push([u, w, k]); });
+
+  // Métricas precalculadas para escenas
+  const T3 = F3.tabla.slice().sort((a, b) => a.ranking - b.ranking);
+  const TOP5 = new Set(T3.slice(0, 5).map((t) => t.id));
+  const BOT5 = new Set(T3.slice(-5).map((t) => t.id));
+  const prMax = d3.max(T3, (t) => t.pagerank);
+  const rPR = d3.scaleSqrt().domain([0, prMax]).range([0, 14.5]);
+
+  // 4 estaciones con mayor discrepancia entre ranking de PageRank y fuerza (paso F3 fuerza)
+  function rangos(a) {
+    const o = a.map((v, i) => [v, i]).sort((p, q) => p[0] - q[0]), r = new Array(a.length);
+    for (let i = 0; i < o.length;) {
+      let j = i;
+      while (j + 1 < o.length && o[j + 1][0] === o[i][0]) j++;
+      const m = (i + j) / 2 + 1;
+      for (let k = i; k <= j; k++) r[o[k][1]] = m;
+      i = j + 1;
+    }
+    return r;
+  }
+  const rf3 = rangos(T3.map((t) => t.fuerza)), rp3 = rangos(T3.map((t) => t.pagerank));
+  const DIF4 = new Set(
+    T3.map((t, i) => [Math.abs(rf3[i] - rp3[i]), t.id]).sort((a, b) => b[0] - a[0]).slice(0, 4).map((d) => d[1])
+  );
+
+  // Extremos de varianza en c1 (F1)
+  const varsC1 = F1.estaciones.map((id) => RN.est.get(id).varianza[0]);
+  const idVarMin = F1.estaciones[varsC1.indexOf(Math.min(...varsC1))];
+  const idVarMax = F1.estaciones[varsC1.indexOf(Math.max(...varsC1))];
+  const escVar = d3.scaleLinear().domain([40, 65, 90]).range(['#1f2a4a', '#4f63a8', '#b9c6f3']).clamp(true);
+
+  // Catálogo F5 indexado
+  const catF5 = new Map(F5.catalogo.map((c) => [c.id, c]));
+  const regionCom = (c) => (F4.perfil.find((p) => p.comunidad === c) || {}).region || '';
+
+  // Posiciones del grafo de fuerzas (modo Red) en coordenadas del mundo [X0..X1, Y0..Y1]
+  let posGrafo = null;
+  function obtenerPosGrafo() {
+    if (posGrafo) return posGrafo;
+    const nodosSim = F2.nodos.map((id) => {
+      const e = RN.est.get(id);
+      return { id, x: e.x, y: e.y, x0: e.x, y0: e.y };
+    });
+    const linksSim = F2.aristas.map(([source, target, w]) => ({ source, target, w }));
+    const sim = d3.forceSimulation(nodosSim)
+      .force('link', d3.forceLink(linksSim).distance((l) => 0.12 * (1.15 - (l.w - wMin) / (wMax - wMin + 1e-6))).strength((l) => 0.38 + 0.45 * ((l.w - wMin) / (wMax - wMin + 1e-6))))
+      .force('charge', d3.forceManyBody().strength(-0.0024))
+      .force('geoX', d3.forceX((d) => d.x0).strength(0.06))
+      .force('geoY', d3.forceY((d) => d.y0).strength(0.06))
+      .force('collide', d3.forceCollide(0.022))
+      .stop();
+    for (let i = 0; i < 260; i++) sim.tick();
+    const xs = nodosSim.map((d) => d.x), ys = nodosSim.map((d) => d.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    const padX = 0.08, padY = 0.08;
+    const gx = new Float32Array(N), gy = new Float32Array(N);
+    ests.forEach((e, i) => { gx[i] = e.x; gy[i] = e.y; });
+    nodosSim.forEach((d, gi) => {
+      const i = gToEst[gi];
+      gx[i] = X0 + padX + ((d.x - minX) / (maxX - minX || 1)) * (X1 - X0 - 2 * padX);
+      gy[i] = Y0 + padY + ((d.y - minY) / (maxY - minY || 1)) * (Y1 - Y0 - 2 * padY);
+    });
+    posGrafo = { gx, gy };
+    return posGrafo;
+  }
+
+  // Utilidad RGB
+  const cacheRGB = new Map();
+  function rgb(hex) {
+    if (cacheRGB.has(hex)) return cacheRGB.get(hex);
+    const c = d3.rgb(hex);
+    const arr = [c.r, c.g, c.b];
+    cacheRGB.set(hex, arr);
+    return arr;
+  }
+
+  // Estado reactivo compartido con las secciones F0–F5
+  const params = {
+    seccion: 'datos',
+    paso: 'mapa',
+    sub: 0,
+    modoRed: false,       // alternador Mapa ↔ Red
+    umbralF0: 60,         // slider de F0
+    estF1: 'AZ_phoenix',  // estación activa en F1
+    reducidoF1: false,
+    ordenF3: 'pr-desc',   // criterio activo en F3 ranking
+    comsF4: new Set([1, 2, 3, 4, 5, 6, 7]),
+    varianteF5: 'con',    // 'con' = sin días de lluvia, 'sin' = todos los días
+    estF5: 'SD_rapid_city',
+    catF5: null,          // filtro de categoría en F5 paso 3
+    focoNodo: -1,         // índice global (0..139) bajo el cursor o resaltado desde tabla/gráfica
+    focoPar: null         // [i, j] resaltado desde la matriz 127×127 en F4
+  };
+
+  // Construcción de un vector de estado destino para las 140 estaciones
+  function estadoBase(usarRed = false) {
+    const pg = usarRed ? obtenerPosGrafo() : null;
+    const x = new Float32Array(N), y = new Float32Array(N);
+    const r = new Float32Array(N), a = new Float32Array(N);
+    const color = new Float32Array(3 * N);
+    const anillo = new Float32Array(N), anilloColor = new Float32Array(3 * N);
+    const cruz = new Float32Array(N), forma = new Int8Array(N); // 0 = círculo, 1..7 = símbolo comunidad
+    const cAz = rgb(C.azul), cNa = rgb(C.naranja);
+    for (let i = 0; i < N; i++) {
+      const e = ests[i];
+      x[i] = usarRed ? pg.gx[i] : e.x;
+      y[i] = usarRed ? pg.gy[i] : e.y;
+      r[i] = e.excluida ? 0 : 5.2;
+      a[i] = e.excluida ? 0 : 0.9;
+      color[3 * i] = cAz[0]; color[3 * i + 1] = cAz[1]; color[3 * i + 2] = cAz[2];
+      anillo[i] = 0;
+      anilloColor[3 * i] = cNa[0]; anilloColor[3 * i + 1] = cNa[1]; anilloColor[3 * i + 2] = cNa[2];
+      cruz[i] = 0;
+      forma[i] = 0;
+    }
+    return {
+      x, y, r, a, color, anillo, anilloColor, cruz, forma,
+      capas: { contorno: usarRed ? 0.06 : 1, aristas: 0, aristasIntra: 0 },
+      anotaciones: [],
+      etiqueta: '',
+      leyendaHTML: '',
+      permiteRed: false,
+      estSeleccionada: -1
+    };
+  }
+
+  function pintar(e, i, col) {
+    e.color[3 * i] = col[0]; e.color[3 * i + 1] = col[1]; e.color[3 * i + 2] = col[2];
+  }
+  function pintarAnillo(e, i, col, fuerza = 1) {
+    e.anillo[i] = fuerza;
+    e.anilloColor[3 * i] = col[0]; e.anilloColor[3 * i + 1] = col[1]; e.anilloColor[3 * i + 2] = col[2];
+  }
+
+  // Escenas por sección y paso (equivalente a ESCENAS en energia_datosmasivos/web/src/escenas/escenas.jsx)
+  function construirEscena() {
+    const s = params.seccion, p = params.paso;
+    const cAz = rgb(C.azul), cAzBr = rgb(C.azulBrillo), cNa = rgb(C.naranja), cNaCl = rgb(C.naranjaClaro), cFo = rgb(C.fosforo), cGr = rgb('#4a5670');
+
+    /* ============================================================ F0 · DATOS */
+    if (s === 'datos') {
+      const e = estadoBase(false);
+      const t = p === 'cobertura' ? params.umbralF0 / 100 : 0.6;
+      let nCon = 0, peor = null;
+      ests.forEach((st, i) => {
+        const ok = p === 'cobertura' ? st.cobertura >= t : !st.excluida;
+        if (ok) {
+          nCon++;
+          e.r[i] = p === 'cobertura' ? 3.6 + 3.4 * st.cobertura : 5.3;
+          e.a[i] = 0.92;
+          pintar(e, i, cAz);
+          e.cruz[i] = 0;
+          if (!peor || st.cobertura < peor.cobertura) peor = st;
+        } else {
+          e.r[i] = 5.4;
+          e.a[i] = 0.95;
+          pintar(e, i, cNa);
+          e.cruz[i] = 1;
+        }
+      });
+      if (p === 'cobertura') {
+        if (peor) {
+          const ip = idxEst.get(peor.id);
+          pintarAnillo(e, ip, cFo, 1);
+          e.anotaciones.push({ i: ip, texto: `mín. conservada · ${RN.nombre(peor.id)} (${RN.pct(peor.cobertura)})`, color: C.fosforo, dx: 10, dy: -10 });
+        }
+        e.etiqueta = `F0 · Umbral ≥ ${RN.num(params.umbralF0, params.umbralF0 % 1 ? 1 : 0)} % → ${nCon} se conservan, ${N - nCon} se excluyen`;
+      } else {
+        const sj = idxEst.get('PR_san_juan');
+        if (sj !== undefined) e.anotaciones.push({ i: sj, texto: `San Juan, PR · ${RN.pct(ests[sj].cobertura)}`, color: C.naranjaClaro, dx: -10, dy: -10, anchor: 'end' });
+        e.etiqueta = `F0 · Calidad de datos · ${nCon} analizadas y ${N - nCon} excluidas`;
+      }
+      e.leyendaHTML = `<span class="lm-it"><i class="lm-dot" style="background:${C.azul}"></i>Conservadas (${nCon})</span>` +
+        `<span class="lm-it"><i class="lm-x" style="color:${C.naranja}">×</i>Excluidas (${N - nCon})</span>`;
+      return e;
+    }
+
+    /* ============================================================ F1 · PCA */
+    if (s === 'pca') {
+      const e = estadoBase(false);
+      const mostrarVar = p !== 'canales' || params.reducidoF1 || params.sub === 1;
+      ests.forEach((st, i) => {
+        if (st.excluida) return;
+        const full = RN.est.get(st.id);
+        const v1 = full.varianza[0] * 100;
+        if (mostrarVar) {
+          pintar(e, i, rgb(escVar(v1)));
+          e.r[i] = 3.8 + 4.4 * ((v1 - 40) / 52);
+          e.a[i] = 0.94;
+        } else {
+          pintar(e, i, cAz);
+          e.r[i] = 4.9;
+          e.a[i] = 0.82;
+        }
+      });
+      const iSel = idxEst.get(params.estF1);
+      if (iSel !== undefined) {
+        e.estSeleccionada = iSel;
+        pintarAnillo(e, iSel, cFo, 1);
+        const stSel = RN.est.get(params.estF1);
+        e.anotaciones.push({ i: iSel, texto: `${stSel.nombre} · c1 ${RN.pct(stSel.varianza[0])}`, color: C.fosforo, dx: 11, dy: -10 });
+      }
+      if (p === 'varianza') {
+        const iMin = idxEst.get(idVarMin), iMax = idxEst.get(idVarMax);
+        if (iMin !== iSel) e.anotaciones.push({ i: iMin, texto: `mín · ${RN.nombre(idVarMin)} ${RN.pct(RN.est.get(idVarMin).varianza[0])}`, color: C.naranjaClaro, dx: -10, dy: 14, anchor: 'end' });
+        if (iMax !== iSel) e.anotaciones.push({ i: iMax, texto: `máx · ${RN.nombre(idVarMax)} ${RN.pct(RN.est.get(idVarMax).varianza[0])}`, color: C.azulBrillo, dx: 10, dy: -10 });
+      }
+      e.etiqueta = mostrarVar
+        ? `F1 · Varianza explicada por c1 (media 69.0 %) · clic para elegir estación`
+        : `F1 · 127 estaciones con 8 canales diarios · clic para ver sus series`;
+      e.leyendaHTML = mostrarVar
+        ? `<span class="lm-grad"><span>40 %</span><i style="background:linear-gradient(90deg,#1f2a4a,#4f63a8,#b9c6f3)"></i><span>90 % var. c1</span></span>`
+        : `<span class="lm-it"><i class="lm-dot" style="background:${C.azul}"></i>8 canales (R02–R09)</span><span class="lm-it"><i class="lm-ring" style="border-color:${C.fosforo}"></i>Estación activa</span>`;
+      return e;
+    }
+
+    /* ============================================================ F2 · GRAFO */
+    if (s === 'grafo') {
+      const permiteRed = p === 'red';
+      const usarRed = permiteRed && params.modoRed;
+      const e = estadoBase(usarRed);
+      e.permiteRed = permiteRed;
+      if (p === 'variantes') {
+        e.capas.aristas = 0.16;
+        ests.forEach((st, i) => {
+          if (st.excluida) return;
+          e.r[i] = 4.8;
+          e.a[i] = 0.88;
+          pintar(e, i, cFo);
+        });
+        e.etiqueta = 'F2 · Anomalías diarias: contraste espacial = 0.559';
+        e.leyendaHTML = `<span class="lm-it"><i class="lm-dot" style="background:${C.fosforo}"></i>127 series de anomalías diarias</span>`;
+      } else if (p === 'red') {
+        e.capas.aristas = usarRed ? 0.68 : 0.55;
+        ests.forEach((st, i) => {
+          if (st.excluida) return;
+          const deg = ady[i].length;
+          e.r[i] = 3.8 + Math.min(3.5, deg * 0.32);
+          e.a[i] = 0.94;
+          pintar(e, i, cAz);
+        });
+        e.etiqueta = usarRed ? 'F2 · Topología del grafo k-NN (sin coordenadas)' : 'F2 · Grafo k-NN sobre el mapa · 127 nodos y 421 vínculos';
+        e.leyendaHTML = `<span class="lm-it"><i class="lm-dot" style="background:${C.azul}"></i>Nodo (grado medio 6.63)</span>` +
+          `<span class="lm-it"><i class="lm-line"></i>Correlación r &gt; 0 (k = 5)</span>`;
+      } else {
+        // sensk
+        e.capas.aristas = 0.42;
+        ests.forEach((st, i) => {
+          if (st.excluida) return;
+          const deg = ady[i].length;
+          const puente = deg <= 5 && (st.estado === 'AK' || st.estado === 'HI' || st.id === 'NY_yaphank');
+          e.r[i] = puente ? 6.2 : 4.6;
+          e.a[i] = 0.9;
+          pintar(e, i, puente ? cFo : cAz);
+          if (puente) pintarAnillo(e, i, cFo, 0.85);
+        });
+        e.etiqueta = 'F2 · Con k = 5 la red completa queda en 1 sola componente conexa';
+        e.leyendaHTML = `<span class="lm-it"><i class="lm-dot" style="background:${C.azul}"></i>Red conexa (k = 5)</span>` +
+          `<span class="lm-it"><i class="lm-dot" style="background:${C.fosforo}"></i>Nodos remotos conectados</span>`;
+      }
+      return e;
+    }
+
+    /* ============================================================ F3 · PAGERANK */
+    if (s === 'pagerank') {
+      const e = estadoBase(false);
+      e.capas.aristas = p === 'espectral' ? 0.42 : 0.26;
+      e.capas.aristasIntra = p === 'espectral' ? 0.65 : 0;
+      ests.forEach((st, i) => {
+        if (st.excluida) return;
+        const full = RN.est.get(st.id);
+        e.r[i] = Math.max(3.2, rPR(full.pagerank));
+        e.a[i] = 0.9;
+        if (p === 'fuerza') {
+          const esDif = DIF4.has(st.id);
+          pintar(e, i, esDif ? cNa : cAz);
+          if (esDif) {
+            e.r[i] = Math.max(6.8, e.r[i]);
+            pintarAnillo(e, i, cNaCl, 1);
+            e.anotaciones.push({ i, texto: full.nombre, color: C.naranjaClaro, dx: 9, dy: -8 });
+          }
+        } else if (p === 'ranking' && params.ordenF3 === 'comunidad') {
+          pintar(e, i, rgb(RN.colorCom(full.comunidad)));
+        } else if (p === 'espectral') {
+          pintar(e, i, rgb(RN.colorCom(full.comunidad)));
+          e.a[i] = 0.82;
+        } else {
+          if (TOP5.has(st.id)) {
+            pintar(e, i, cAzBr);
+            pintarAnillo(e, i, cFo, 0.75);
+          } else if (BOT5.has(st.id)) {
+            pintar(e, i, cAz);
+            pintarAnillo(e, i, cNa, 1);
+          } else {
+            pintar(e, i, p === 'ranking' ? cGr : cAz);
+          }
+        }
+      });
+      if (p === 'mapa') {
+        const desp = { NY_yaphank: [10, 15, 'start'], OH_toledo: [10, -10, 'start'], WI_madison: [-10, -10, 'end'], FL_miami: [-10, 6, 'end'], SC_columbia: [10, 8, 'start'] };
+        [...TOP5, ...BOT5].forEach((id) => {
+          const i = idxEst.get(id), full = RN.est.get(id);
+          const [dx, dy, anchor] = desp[id] || [10, -8, 'start'];
+          e.anotaciones.push({ i, texto: `#${full.ranking} ${full.ciudad}`, color: BOT5.has(id) ? C.naranjaClaro : C.azulBrillo, dx, dy, anchor });
+        });
+      }
+      e.etiqueta = p === 'fuerza'
+        ? 'F3 · PageRank vs fuerza (ρ = 0.888) · en naranja, mayor discrepancia'
+        : p === 'espectral'
+        ? 'F3 · Brecha espectral 1 − |λ₂| = 0.0124 · el caminante queda atrapado en regiones'
+        : 'F3 · Centralidad PageRank (α = 0.85) · área proporcional al tiempo de visita';
+      e.leyendaHTML = p === 'fuerza'
+        ? `<span class="lm-it"><i class="lm-dot" style="background:${C.azul}"></i>Acuerdo PR–fuerza</span><span class="lm-it"><i class="lm-dot" style="background:${C.naranja}"></i>4 mayores diferencias</span>`
+        : `<span class="lm-it"><i class="lm-dot" style="background:${C.azulBrillo}"></i>Top 5 centrales</span><span class="lm-it"><i class="lm-ring" style="border-color:${C.naranja}"></i>Bottom 5 periféricas</span>`;
+      return e;
+    }
+
+    /* ============================================================ F4 · COMUNIDADES */
+    if (s === 'comunidades') {
+      const permiteRed = p === 'mapa' || p === 'matriz';
+      const usarRed = permiteRed && params.modoRed;
+      const e = estadoBase(usarRed);
+      e.permiteRed = permiteRed;
+      e.capas.aristas = usarRed ? 0.55 : 0.28;
+      e.capas.aristasIntra = 0.75;
+      const solo36 = p === 'series';
+      ests.forEach((st, i) => {
+        if (st.excluida) return;
+        const full = RN.est.get(st.id), c = full.comunidad;
+        const activa = solo36 ? (c === 3 || c === 6) : params.comsF4.has(c);
+        pintar(e, i, rgb(RN.colorCom(c)));
+        e.forma[i] = c;
+        e.r[i] = activa ? (solo36 ? 6.4 : 5.8) : 3.4;
+        e.a[i] = activa ? 0.96 : 0.12;
+      });
+      e.etiqueta = solo36
+        ? 'F4 · Comunidades 3 (Noreste) y 6 (Grandes Lagos): trayectorias sincronizadas'
+        : usarRed
+        ? 'F4 · 7 comunidades de Louvain vistas en el grafo de similitud (Q = 0.730)'
+        : `F4 · 7 comunidades regionales sin usar coordenadas (Q = ${RN.num(F4.modularidad, 3)})`;
+      e.leyendaHTML = d3.range(1, 8).map((c) => `<span class="lm-it" style="opacity:${(solo36 ? (c === 3 || c === 6) : params.comsF4.has(c)) ? 1 : 0.35}"><i class="lm-dot" style="background:${RN.colorCom(c)}"></i>C${c}</span>`).join('');
+      return e;
+    }
+
+    /* ============================================================ F5 · DESVÍO Y LLUVIA */
+    if (s === 'desvio') {
+      const e = estadoBase(false);
+      e.capas.aristas = 0.16;
+      e.capas.aristasIntra = 0.4;
+      const mk = params.varianteF5 === 'con' ? F5.marcas_con : F5.marcas_sin;
+      const nDesv = Object.values(mk).filter((m) => m.desviada).length;
+
+      ests.forEach((st, i) => {
+        if (st.excluida) return;
+        const c = catF5.get(st.id), m = mk[st.id];
+        if (p === 'heatmap') {
+          if (m.desviada) {
+            const estruc = m.tipo === 'estructural';
+            pintar(e, i, estruc ? cNa : cNaCl);
+            e.r[i] = 5.2 + Math.min(5.2, m.racha * 0.16);
+            e.a[i] = 0.96;
+            if (estruc) pintarAnillo(e, i, cNa, 1);
+          } else {
+            pintar(e, i, cAz);
+            e.r[i] = 4.1;
+            e.a[i] = 0.45;
+          }
+        } else {
+          // lluvia o categorias
+          const fil = p === 'categorias' ? params.catF5 : null;
+          const coincide = fil ? c.categoria === fil : c.categoria !== 'Sin desvío';
+          if (c.categoria === 'Persiste sin lluvia') pintar(e, i, cNa);
+          else if (c.categoria === 'La lluvia lo explica') pintar(e, i, cAzBr);
+          else if (c.categoria === 'Aparece al quitar lluvia') pintar(e, i, cFo);
+          else pintar(e, i, cAz);
+
+          e.r[i] = c.categoria === 'Sin desvío' ? (coincide ? 4.6 : 3.6) : (coincide ? 6.6 : 3.8);
+          e.a[i] = coincide ? 0.96 : 0.16;
+          if (coincide && c.tipo === 'estructural') pintarAnillo(e, i, cNa, 0.95);
+        }
+      });
+
+      const iSel = idxEst.get(params.estF5);
+      if (iSel !== undefined && p === 'heatmap') {
+        e.estSeleccionada = iSel;
+        pintarAnillo(e, iSel, cFo, 1);
+        const full = RN.est.get(params.estF5);
+        e.anotaciones.push({ i: iSel, texto: `${full.nombre} · racha ${mk[params.estF5].racha}`, color: C.fosforo, dx: 10, dy: -10 });
+      }
+      if (p === 'lluvia') {
+        F5.catalogo.filter((c) => c.categoria === 'La lluvia lo explica' || c.categoria === 'Aparece al quitar lluvia').forEach((c) => {
+          const i = idxEst.get(c.id);
+          e.anotaciones.push({
+            i,
+            texto: RN.est.get(c.id).ciudad,
+            color: c.categoria === 'La lluvia lo explica' ? C.azulBrillo : C.fosforo,
+            dx: 8, dy: -7
+          });
+        });
+      }
+      e.etiqueta = p === 'heatmap'
+        ? `F5 · ${nDesv} desvíos persistentes (${params.varianteF5 === 'con' ? 'sin días de lluvia' : 'con todos los días'}) · clic para ver serie`
+        : p === 'lluvia'
+        ? 'F5 · Efecto de la lluvia sobre las 27 estaciones marcadas'
+        : `F5 · Catálogo: ${params.catF5 || '27 estaciones marcadas en alguna variante'}`;
+      e.leyendaHTML = p === 'heatmap'
+        ? `<span class="lm-it"><i class="lm-dot" style="background:${C.naranja}"></i>Estructural / episodio (${nDesv})</span>` +
+          `<span class="lm-it"><i class="lm-dot" style="background:${C.azul};opacity:.6"></i>Sigue a su comunidad</span>`
+        : `<span class="lm-it"><i class="lm-dot" style="background:${C.naranja}"></i>Persiste (20)</span>` +
+          `<span class="lm-it"><i class="lm-dot" style="background:${C.azulBrillo}"></i>Lluvia explica (4)</span>` +
+          `<span class="lm-it"><i class="lm-dot" style="background:${C.fosforo}"></i>Aparece s/lluvia (3)</span>`;
+      return e;
+    }
+
+    return estadoBase(false);
+  }
+
+  /* ============================================================== MOTOR DE ANIMACIÓN CANVAS */
+  const DURACION = 900;
+  const suavizar = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+  let canvas = null, etqEl = null, leyEl = null, tabsEl = null, btnRedEl = null;
+  let estado = null, origen = null, destino = null;
+  let inicio = 0, raf = 0;
+  let geom = { w: 600, h: 480, dpr: 1, k: 1, ox: 0, oy: 0 };
+
+  function clonarEstado(src) {
+    return {
+      x: Float32Array.from(src.x),
+      y: Float32Array.from(src.y),
+      r: Float32Array.from(src.r),
+      a: Float32Array.from(src.a),
+      color: Float32Array.from(src.color),
+      anillo: Float32Array.from(src.anillo),
+      anilloColor: Float32Array.from(src.anilloColor),
+      cruz: Float32Array.from(src.cruz),
+      forma: Int8Array.from(src.forma),
+      capas: { ...src.capas }
+    };
+  }
+
+  const px = (x) => geom.ox + (x - X0) * geom.k;
+  const py = (y) => geom.oy + (Y1 - y) * geom.k;
+
+  // Dibuja la forma del nodo en coordenadas de pantalla (cx, cy, radio r)
+  function trazarSimbolo(ctx, tipo, cx, cy, r) {
+    ctx.beginPath();
+    if (tipo <= 1) {
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    } else if (tipo === 2) {
+      const s = r * 0.88;
+      ctx.rect(cx - s, cy - s, 2 * s, 2 * s);
+    } else if (tipo === 3) {
+      const s = r * 1.12;
+      ctx.moveTo(cx, cy - s);
+      ctx.lineTo(cx + s * 0.92, cy + s * 0.75);
+      ctx.lineTo(cx - s * 0.92, cy + s * 0.75);
+      ctx.closePath();
+    } else if (tipo === 4) {
+      const s = r * 1.15;
+      ctx.moveTo(cx, cy - s);
+      ctx.lineTo(cx + s, cy);
+      ctx.lineTo(cx, cy + s);
+      ctx.lineTo(cx - s, cy);
+      ctx.closePath();
+    } else if (tipo === 5) {
+      const s = r * 1.12;
+      ctx.moveTo(cx, cy + s);
+      ctx.lineTo(cx + s * 0.92, cy - s * 0.75);
+      ctx.lineTo(cx - s * 0.92, cy - s * 0.75);
+      ctx.closePath();
+    } else if (tipo === 6) {
+      const s = r * 1.05, t = r * 0.38;
+      ctx.moveTo(cx - t, cy - s); ctx.lineTo(cx + t, cy - s); ctx.lineTo(cx + t, cy - t);
+      ctx.lineTo(cx + s, cy - t); ctx.lineTo(cx + s, cy + t); ctx.lineTo(cx + t, cy + t);
+      ctx.lineTo(cx + t, cy + s); ctx.lineTo(cx - t, cy + s); ctx.lineTo(cx - t, cy + t);
+      ctx.lineTo(cx - s, cy + t); ctx.lineTo(cx - s, cy - t); ctx.lineTo(cx - t, cy - t);
+      ctx.closePath();
+    } else {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(Math.PI / 4);
+      const s = r * 1.05, t = r * 0.38;
+      ctx.moveTo(-t, -s); ctx.lineTo(t, -s); ctx.lineTo(t, -t);
+      ctx.lineTo(s, -t); ctx.lineTo(s, t); ctx.lineTo(t, t);
+      ctx.lineTo(t, s); ctx.lineTo(-t, s); ctx.lineTo(-t, t);
+      ctx.lineTo(-s, t); ctx.lineTo(-s, -t); ctx.lineTo(-t, -t);
+      ctx.closePath();
+      ctx.restore();
+    }
+  }
+
+  function dibujar() {
+    if (!canvas || !estado) return;
+    const ctx = canvas.getContext('2d');
+    const { w, h, dpr, k, ox, oy } = geom;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 1. Contorno de estados (en espacio del mundo invertido en Y)
+    if (estado.capas.contorno > 0.01) {
+      ctx.save();
+      ctx.setTransform(dpr * k, 0, 0, -dpr * k, dpr * (ox - X0 * k), dpr * (oy + Y1 * k));
+      ctx.globalAlpha = estado.capas.contorno;
+      ctx.fillStyle = '#121a28';
+      ctx.strokeStyle = '#26314a';
+      ctx.lineWidth = 0.85 / k;
+      for (let i = 0; i < trazosEstados.length; i++) {
+        ctx.fill(trazosEstados[i]);
+        ctx.stroke(trazosEstados[i]);
+      }
+      ctx.restore();
+    }
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const foco = params.focoNodo;
+    const vecinosFoco = foco >= 0 && ady[foco].length ? new Set(ady[foco].map((v) => v[0])) : null;
+
+    // 2. Aristas del grafo k-NN (421 vínculos)
+    if (estado.capas.aristas > 0.01) {
+      const opBase = estado.capas.aristas;
+      const intra = estado.capas.aristasIntra;
+      for (let m = 0; m < aristas.length; m++) {
+        const [u, v, wt] = aristas[m];
+        const au = estado.a[u], av = estado.a[v];
+        if (au < 0.04 || av < 0.04) continue;
+        const esFoco = foco >= 0 && (u === foco || v === foco);
+        const mismaCom = RN.est.get(ests[u].id).comunidad === RN.est.get(ests[v].id).comunidad;
+        let alpha = opBase * Math.min(au, av);
+        if (intra > 0.05 && !mismaCom) alpha *= 1 - 0.72 * intra;
+        if (foco >= 0 && vecinosFoco) alpha = esFoco ? 0.95 : alpha * 0.14;
+        if (alpha < 0.015) continue;
+
+        ctx.globalAlpha = alpha;
+        if (esFoco) {
+          ctx.strokeStyle = C.fosforo;
+          ctx.lineWidth = 1.4 + 1.8 * ((wt - wMin) / (wMax - wMin));
+        } else if (intra > 0.35 && mismaCom) {
+          ctx.strokeStyle = RN.colorCom(RN.est.get(ests[u].id).comunidad);
+          ctx.lineWidth = 0.7 + 1.2 * ((wt - wMin) / (wMax - wMin));
+        } else {
+          ctx.strokeStyle = '#5c6a86';
+          ctx.lineWidth = 0.55 + 1.3 * ((wt - wMin) / (wMax - wMin));
+        }
+        ctx.beginPath();
+        ctx.moveTo(px(estado.x[u]), py(estado.y[u]));
+        ctx.lineTo(px(estado.x[v]), py(estado.y[v]));
+        ctx.stroke();
+      }
+    }
+
+    // Par resaltado desde la matriz de correlación F4
+    if (params.focoPar) {
+      const [u, v] = params.focoPar;
+      if (u !== undefined && v !== undefined && u !== v) {
+        ctx.globalAlpha = 0.95;
+        ctx.strokeStyle = C.fosforo;
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(px(estado.x[u]), py(estado.y[u]));
+        ctx.lineTo(px(estado.x[v]), py(estado.y[v]));
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    // 3. Nodos (140 estaciones)
+    const ordenIdx = d3.range(N).sort((i, j) => estado.r[i] - estado.r[j]);
+    for (let q = 0; q < N; q++) {
+      const i = ordenIdx[q];
+      let alpha = estado.a[i];
+      const rad = estado.r[i];
+      if (alpha < 0.015 || rad < 0.2) continue;
+      if (foco >= 0 && vecinosFoco && i !== foco && !vecinosFoco.has(i)) alpha *= 0.28;
+
+      const cx = px(estado.x[i]), cy = py(estado.y[i]);
+      const col = `rgb(${estado.color[3 * i] | 0},${estado.color[3 * i + 1] | 0},${estado.color[3 * i + 2] | 0})`;
+
+      if (estado.cruz[i] > 0.5) {
+        // Marca × para estaciones excluidas
+        const s = rad * 0.95;
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = C.fondo;
+        ctx.lineWidth = 3.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx - s, cy - s); ctx.lineTo(cx + s, cy + s);
+        ctx.moveTo(cx + s, cy - s); ctx.lineTo(cx - s, cy + s);
+        ctx.stroke();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.1;
+        ctx.stroke();
+      } else {
+        const tipo = destino ? destino.forma[i] : 0;
+        ctx.globalAlpha = alpha;
+        trazarSimbolo(ctx, tipo, cx, cy, rad);
+        ctx.fillStyle = col;
+        ctx.fill();
+        ctx.strokeStyle = C.fondo;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+
+      // Anillo de énfasis (periféricas, estructurales, estación activa)
+      if (estado.anillo[i] > 0.05) {
+        ctx.globalAlpha = Math.min(1, estado.anillo[i]);
+        ctx.strokeStyle = `rgb(${estado.anilloColor[3 * i] | 0},${estado.anilloColor[3 * i + 1] | 0},${estado.anilloColor[3 * i + 2] | 0})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad + 3.6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // Anillo extra para el nodo bajo el cursor o par de la matriz
+    const resaltar = [];
+    if (foco >= 0) resaltar.push(foco);
+    if (params.focoPar) resaltar.push(...params.focoPar);
+    resaltar.forEach((i) => {
+      if (i === undefined || i < 0 || estado.a[i] < 0.02) return;
+      const cx = px(estado.x[i]), cy = py(estado.y[i]);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = C.fosforo;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(5, estado.r[i]) + 5, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+
+    // 4. Anotaciones directas en el lienzo
+    const anots = destino ? destino.anotaciones.slice() : [];
+    if (foco >= 0 && estado.a[foco] > 0.05) {
+      anots.push({ i: foco, texto: RN.nombre(ests[foco].id), color: C.fosforo, dx: 10, dy: -10 });
+      if (params.seccion === 'grafo' && vecinosFoco) {
+        ady[foco].slice(0, 5).forEach(([v]) => anots.push({ i: v, texto: ests[v].ciudad, color: C.tinta2, dx: 8, dy: -6 }));
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.font = '500 12px "JetBrains Mono", monospace';
+    ctx.lineJoin = 'round';
+    anots.forEach((an) => {
+      if (an.i === undefined || estado.a[an.i] < 0.05) return;
+      let tx = px(estado.x[an.i]) + (an.dx || 9);
+      let ty = py(estado.y[an.i]) + (an.dy || -8);
+      ctx.textAlign = an.anchor || 'start';
+      const mw = ctx.measureText(an.texto).width;
+      if (ctx.textAlign === 'start' && tx + mw > w - 8) { ctx.textAlign = 'end'; tx = px(estado.x[an.i]) - 9; }
+      if (ctx.textAlign === 'end' && tx - mw < 8) { ctx.textAlign = 'start'; tx = px(estado.x[an.i]) + 9; }
+      ty = Math.max(16, Math.min(h - 10, ty));
+      ctx.strokeStyle = C.fondo;
+      ctx.lineWidth = 4;
+      ctx.strokeText(an.texto, tx, ty);
+      ctx.fillStyle = an.color || C.tinta;
+      ctx.fillText(an.texto, tx, ty);
+    });
+  }
+
+  function animar(ahora) {
+    const t = RN.reducido ? 1 : Math.min(1, Math.max(0, (ahora - inicio) / DURACION));
+    const u = suavizar(t);
+    for (const k of ['x', 'y', 'r', 'a', 'color', 'anillo', 'anilloColor', 'cruz']) {
+      const ao = origen[k], ad = destino[k], ae = estado[k];
+      for (let i = 0; i < ae.length; i++) ae[i] = ao[i] + (ad[i] - ao[i]) * u;
+    }
+    for (const k of Object.keys(estado.capas)) {
+      estado.capas[k] = origen.capas[k] + ((destino.capas[k] ?? 0) - origen.capas[k]) * u;
+    }
+    dibujar();
+    raf = t < 1 ? requestAnimationFrame(animar) : 0;
+  }
+
+  function actualizarHUD(esc) {
+    if (etqEl) etqEl.textContent = esc.etiqueta;
+    if (leyEl) leyEl.innerHTML = esc.leyendaHTML;
+    if (tabsEl) {
+      RN.qa('button[data-sec]', tabsEl).forEach((b) => {
+        b.classList.toggle('activo', b.dataset.sec === params.seccion);
+        b.setAttribute('aria-pressed', b.dataset.sec === params.seccion);
+      });
+    }
+    if (btnRedEl) {
+      btnRedEl.hidden = !esc.permiteRed;
+      RN.qa('button[data-red]', btnRedEl).forEach((b) => {
+        const on = (b.dataset.red === '1') === params.modoRed;
+        b.classList.toggle('activo', on);
+        b.setAttribute('aria-pressed', on);
+      });
+    }
+  }
+
+  function transicionar(instantaneo = false) {
+    const nuevo = construirEscena();
+    actualizarHUD(nuevo);
+    if (!estado) {
+      estado = clonarEstado(nuevo);
+      destino = nuevo;
+      dibujar();
+      return;
+    }
+    if (instantaneo || RN.reducido) {
+      cancelAnimationFrame(raf);
+      estado = clonarEstado(nuevo);
+      destino = nuevo;
+      dibujar();
+      return;
+    }
+    origen = clonarEstado(estado);
+    destino = nuevo;
+    inicio = performance.now();
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(animar);
+  }
+
+  function redimensionar() {
+    if (!canvas) return;
+    const caja = canvas.parentElement.getBoundingClientRect();
+    const w = Math.max(280, Math.floor(caja.width));
+    const h = Math.max(240, Math.floor(caja.height));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    const padX = 18, padTop = 44, padBot = 46;
+    const k = Math.min((w - 2 * padX) / (X1 - X0), (h - padTop - padBot) / (Y1 - Y0));
+    const ox = padX + ((w - 2 * padX) - k * (X1 - X0)) / 2;
+    const oy = padTop + ((h - padTop - padBot) - k * (Y1 - Y0)) / 2;
+    geom = { w, h, dpr, k, ox, oy };
+    dibujar();
+  }
+
+  /* ============================================================== INTERACCIÓN EN EL LIENZO */
+  function nodoMasCercano(ev) {
+    if (!canvas || !estado) return -1;
+    const rect = canvas.getBoundingClientRect();
+    const mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
+    let mejor = -1, minD2 = 18 * 18;
+    for (let i = 0; i < N; i++) {
+      if (estado.a[i] < 0.08 || estado.r[i] < 0.5) continue;
+      const dx = px(estado.x[i]) - mx, dy = py(estado.y[i]) - my;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < minD2) { minD2 = d2; mejor = i; }
+    }
+    return mejor;
+  }
+
+  function tooltipNodo(i) {
+    const st = ests[i], full = RN.est.get(st.id), s = params.seccion;
+    let html = `<b>${full.nombre}</b>`;
+    if (s === 'datos' || st.excluida) {
+      html += RN.fila('Cobertura', RN.pct(st.cobertura)) +
+        RN.fila('Días válidos', `${RN.num(st.dias_validos)} / ${RN.num(RN.meta.n_dias)}`) +
+        RN.fila('Estado', st.excluida ? 'Excluida (< 60 %)' : 'Analizada');
+      return html;
+    }
+    if (s === 'pca') {
+      html += RN.fila('Varianza en c1', RN.pct(full.varianza[0])) +
+        RN.fila('c2 · c3', `${RN.pct(full.varianza[1])} · ${RN.pct(full.varianza[2])}`) +
+        `<div class="t-fila"><span style="color:var(--fosforo)">Clic para ver sus canales</span><span></span></div>`;
+      return html;
+    }
+    if (s === 'grafo') {
+      const vecs = ady[i];
+      const suma = d3.sum(vecs, (v) => v[1]);
+      html += RN.fila('Vecinas en el grafo', vecs.length) +
+        RN.fila('Fuerza (suma r)', RN.num(suma, 3)) +
+        RN.fila('Comunidad', `${full.comunidad} · ${regionCom(full.comunidad)}`);
+      return html;
+    }
+    if (s === 'pagerank') {
+      html += RN.fila('PageRank', `${RN.num(full.pagerank * 100, 2)} % (#${full.ranking})`) +
+        RN.fila('Fuerza del nodo', RN.num(full.fuerza, 3)) +
+        RN.fila('Comunidad', `${full.comunidad} · ${regionCom(full.comunidad)}`);
+      return html;
+    }
+    if (s === 'comunidades') {
+      html += RN.fila('Comunidad', `${full.comunidad} · ${regionCom(full.comunidad)}`) +
+        RN.fila('PageRank', `#${full.ranking} (${RN.num(full.pagerank * 100, 2)} %)`) +
+        RN.fila('Varianza c1', RN.pct(full.varianza[0]));
+      return html;
+    }
+    if (s === 'desvio') {
+      const c = catF5.get(st.id), mk = (params.varianteF5 === 'con' ? F5.marcas_con : F5.marcas_sin)[st.id];
+      html += RN.fila('Comunidad', `${full.comunidad} · ${regionCom(full.comunidad)}`) +
+        RN.fila('Categoría', c.categoria) +
+        RN.fila('Racha (todos / sin lluvia)', `${c.racha_sin} / ${c.racha_con} vent.`) +
+        RN.fila('Bajo P5 sin lluvia', RN.pct(c.fraccion_con)) +
+        (mk ? `<div class="t-fila"><span style="color:var(--fosforo)">Clic para inspeccionar</span><span></span></div>` : '');
+      return html;
+    }
+    return html;
+  }
+
+  function montar() {
+    canvas = RN.q('#mapa-lienzo');
+    if (!canvas) return;
+    etqEl = RN.q('#mapa-etiqueta');
+    leyEl = RN.q('#mapa-leyenda');
+    tabsEl = RN.q('#mapa-pestanas');
+    btnRedEl = RN.q('#mapa-modo-red');
+
+    // Pestañas superiores del lienzo: saltan a la sección correspondiente y transforman el mapa
+    if (tabsEl) {
+      tabsEl.addEventListener('click', (ev) => {
+        const b = ev.target.closest('button[data-sec]');
+        if (!b) return;
+        RN.irA(b.dataset.sec, 0);
+      });
+    }
+    if (btnRedEl) {
+      btnRedEl.addEventListener('click', (ev) => {
+        const b = ev.target.closest('button[data-red]');
+        if (!b) return;
+        const nuevoModo = b.dataset.red === '1';
+        if (params.modoRed !== nuevoModo) {
+          params.modoRed = nuevoModo;
+          transicionar(false);
+        }
+      });
+    }
+
+    canvas.addEventListener('pointermove', (ev) => {
+      const i = nodoMasCercano(ev);
+      if (i !== params.focoNodo) {
+        params.focoNodo = i;
+        canvas.style.cursor = i >= 0 ? 'pointer' : 'default';
+        dibujar();
+        if (params.seccion === 'grafo' && RN.f2Foco) {
+          RN.f2Foco(i >= 0 && estToG.has(i) ? estToG.get(i) : -1);
+        }
+      }
+      if (i >= 0) RN.tip.show(tooltipNodo(i), ev);
+      else RN.tip.hide();
+    });
+
+    canvas.addEventListener('pointerleave', () => {
+      if (params.focoNodo !== -1) {
+        params.focoNodo = -1;
+        dibujar();
+        if (params.seccion === 'grafo' && RN.f2Foco) RN.f2Foco(-1);
+      }
+      RN.tip.hide();
+    });
+
+    canvas.addEventListener('click', (ev) => {
+      const i = nodoMasCercano(ev);
+      if (i < 0) return;
+      const id = ests[i].id;
+      if (params.seccion === 'pca' && !ests[i].excluida && RN.f1Seleccionar) {
+        RN.f1Seleccionar(id);
+        return;
+      }
+      if (params.seccion === 'desvio' && !ests[i].excluida && RN.f5Seleccionar) {
+        RN.f5Seleccionar(id, false);
+        return;
+      }
+      RN.emit('explorador:abrir', id);
+    });
+
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => redimensionar());
+      ro.observe(canvas.parentElement);
+    } else {
+      addEventListener('resize', RN.debounce(redimensionar, 150));
+    }
+    redimensionar();
+    transicionar(true);
+  }
+
+  /* ============================================================== API PÚBLICA EN RN.mapaRecorrido */
+  const SECCIONES_MAPA = new Set(['datos', 'pca', 'grafo', 'pagerank', 'comunidades', 'desvio']);
+
+  RN.mapaRecorrido = {
+    esSeccionMapa: (id) => SECCIONES_MAPA.has(id),
+    irEscena(seccion, paso, sub = 0) {
+      if (!SECCIONES_MAPA.has(seccion)) return;
+      const cambio = params.seccion !== seccion || params.paso !== paso || params.sub !== sub;
+      if (params.seccion !== seccion && seccion !== 'grafo' && seccion !== 'comunidades') params.modoRed = false;
+      params.seccion = seccion;
+      params.paso = paso;
+      params.sub = sub;
+      if (cambio) transicionar(false);
+    },
+    actualizar(cambios, instantaneo = false) {
+      Object.assign(params, cambios);
+      transicionar(instantaneo);
+    },
+    resaltarEstacion(id) {
+      const i = id ? (idxEst.has(id) ? idxEst.get(id) : -1) : -1;
+      if (params.focoNodo !== i || params.focoPar !== null) {
+        params.focoNodo = i;
+        params.focoPar = null;
+        dibujar();
+      }
+    },
+    resaltarPar(idA, idB) {
+      const a = idxEst.get(idA), b = idxEst.get(idB);
+      params.focoPar = a !== undefined && b !== undefined ? [a, b] : null;
+      dibujar();
+    },
+    redibujar: redimensionar
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', montar);
+  else montar();
+})();

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verificación de cifras · RadNet comunidades</title>
+<link rel="stylesheet" href="css/fuentes.css">
+<link rel="stylesheet" href="css/estilos.css">
+<style>
+  body { padding: 2rem 3rem; }
+  .res { display: flex; gap: 1rem; align-items: baseline; margin: 1rem 0 1.4rem; }
+  .res b { font: 500 2rem var(--mono); }
+  td.PASS { color: #5ad17a; font-family: var(--mono); font-weight: 700; }
+  td.FAIL { color: #ff6b5a; font-family: var(--mono); font-weight: 700; }
+  .tabla td { vertical-align: top; }
+  h2 { margin: 1.6rem 0 .4rem; font-size: 1.4rem; }
+</style>
+</head>
+<body>
+<p class="ceja">RadNet · comunidades · control de calidad</p>
+<h1 style="font-size:2.4rem">Verificación de las cifras de referencia</h1>
+<p class="lede">Cada aserción se calcula aquí, en el navegador, a partir de los mismos archivos <code>data/*.js</code> que usa la presentación (exportados de <code>resultados/</code> con <code>scripts/exportar_datos.py</code>), y se compara con el texto esperado del reporte con el formato es-MX que se muestra en pantalla.</p>
+<div class="res" id="resumen" aria-live="polite"></div>
+<div id="salida"></div>
+<p class="nota" style="margin-top:2rem"><a href="index.html">← Volver a la presentación</a></p>
+<script src="lib/d3.v7.min.js"></script>
+<script src="data/base.js"></script>
+<script src="data/f1_pca.js"></script>
+<script src="data/f2_grafo.js"></script>
+<script src="data/f3_pagerank.js"></script>
+<script src="data/f4_comunidades.js"></script>
+<script src="data/f5_desvio.js"></script>
+<script src="js/comun.js"></script>
+<script src="js/verificacion.js"></script>
+</body>
+</html>

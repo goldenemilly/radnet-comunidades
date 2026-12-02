@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comunidades de estaciones RadNet · Datos Masivos II</title>
+<meta name="description" content="Presentación interactiva del proyecto final de Datos Masivos II (UNAM-IIMAS): comunidades de estaciones EPA RadNet según su radiación gamma diaria y desvíos persistentes con control de lluvia.">
+<link rel="stylesheet" href="css/fuentes.css">
+<link rel="stylesheet" href="css/estilos.css">
+</head>
+<body>
+<a class="sr" href="#inicio">Saltar al contenido</a>
+<header class="barra">
+  <a class="marca" href="#/inicio"><b>RadNet · comunidades</b><span>Datos Masivos II</span></a>
+  <nav aria-label="Secciones"><ul class="indice" id="indice"></ul></nav>
+  <span class="paso-ind" id="paso-ind" aria-live="polite"></span>
+  <div class="herr">
+    <button id="btn-explorador" type="button" title="Explorador de estación (E)">Explorar estación<kbd>E</kbd></button>
+    <button id="btn-notas" type="button" aria-pressed="false" title="Notas del orador (N)">Notas<kbd>N</kbd></button>
+    <button id="btn-pantalla" type="button" title="Pantalla completa (F)">Pantalla<kbd>F</kbd></button>
+  </div>
+  <div class="progreso" id="progreso" aria-hidden="true"><i></i></div>
+</header>
+
+<main id="contenido">
+
+<!-- =============================================================== 0 · INICIO -->
+<section class="seccion" id="inicio" data-id="inicio" data-corto="Inicio" data-fase="00">
+  <div class="paso" data-paso="hero">
+    <div class="hero">
+      <div>
+        <p class="ceja">Datos Masivos II · UNAM–IIMAS · Proyecto final · 2026</p>
+        <h1 style="margin-top:.9rem">Comunidades de estaciones RadNet según su <em>radiación gamma</em> ambiental</h1>
+        <p class="pregunta">¿Qué estaciones de la red EPA RadNet forman <span class="a">comunidades</span> de comportamiento temporal similar en su radiación gamma diaria, y cuáles se <span class="n">desvían de su comunidad</span> de forma persistente sin que la precipitación local lo explique?</p>
+        <div class="cifras" id="cifras">
+          <div class="cifra"><b class="num" data-fin="127">127</b><span>estaciones analizadas de 140 descargadas</span></div>
+          <div class="cifra"><b class="num" data-fin="9036987">9,036,987</b><span>registros horarios leídos (8 canales gamma)</span></div>
+          <div class="cifra"><b class="num" data-fin="7">7</b><span>comunidades (Louvain, Q&nbsp;=&nbsp;<span class="num" id="h-q">0.730</span>)</span></div>
+          <div class="cifra"><b class="num" data-fin="23" style="color:var(--naranja-claro)">23</b><span>estaciones con desvío persistente sin lluvia</span></div>
+        </div>
+        <div class="teclas" aria-label="Atajos de teclado">
+          <span><kbd>←</kbd> <kbd>→</kbd> pasos</span><span><kbd>RePág</kbd> <kbd>AvPág</kbd> pasos</span><span><kbd>F</kbd> pantalla completa</span><span><kbd>N</kbd> notas</span><span><kbd>E</kbd> explorar estación</span>
+        </div>
+      </div>
+      <div class="hero-mapa">
+        <div class="grafica" id="hero-mapa" style="height:min(62vh,640px)"></div>
+        <p class="nota">Puntos: las 140 estaciones en sus coordenadas reales. Los destellos son <b>decorativos</b> (se encienden al azar) y no representan mediciones.</p>
+      </div>
+    </div>
+  </div>
+  <div class="guion">Abrimos con la pregunta: queremos saber qué estaciones de RadNet se comportan igual día a día y cuáles se salen de su grupo sin que la lluvia lo explique. Partimos de nueve millones de registros horarios; llegamos a 127 estaciones, 7 comunidades y 23 desvíos persistentes. El mapa solo ubica la red; los destellos son decoración.</div>
+</section>
+
+<!-- =============================================================== RECORRIDO F0–F5 CON MAPA PERSISTENTE -->
+<div class="recorrido" id="recorrido">
+  <aside class="recorrido-mapa" aria-label="Mapa persistente de estaciones RadNet">
+    <div class="lienzo-marco">
+      <div class="lienzo-barra">
+        <div class="lienzo-pestanas" id="mapa-pestanas" role="tablist" aria-label="Transformar mapa por fase">
+          <button type="button" data-sec="datos" class="activo" aria-pressed="true"><small>F0</small>Datos</button>
+          <button type="button" data-sec="pca" aria-pressed="false"><small>F1</small>PCA</button>
+          <button type="button" data-sec="grafo" aria-pressed="false"><small>F2</small>Grafo</button>
+          <button type="button" data-sec="pagerank" aria-pressed="false"><small>F3</small>PageRank</button>
+          <button type="button" data-sec="comunidades" aria-pressed="false"><small>F4</small>Comunidades</button>
+          <button type="button" data-sec="desvio" aria-pressed="false"><small>F5</small>Desvío</button>
+        </div>
+        <div class="lienzo-modo" id="mapa-modo-red" role="group" aria-label="Disposición espacial o de red" hidden>
+          <button type="button" data-red="0" class="activo" aria-pressed="true">En el mapa</button>
+          <button type="button" data-red="1" aria-pressed="false">Como red</button>
+        </div>
+      </div>
+      <div class="lienzo-caja">
+        <canvas id="mapa-lienzo" role="img" aria-label="Mapa dinámico de las estaciones EPA RadNet a través de las fases F0 a F5"></canvas>
+      </div>
+      <div class="lienzo-pie">
+        <div class="lienzo-etiqueta" id="mapa-etiqueta" aria-live="polite">F0 · Calidad de datos</div>
+        <div class="lienzo-leyenda" id="mapa-leyenda"></div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="recorrido-pasos">
+
+<!-- =============================================================== F0 · DATOS -->
+<section class="seccion" id="datos" data-id="datos" data-corto="Datos" data-fase="F0">
+  <div class="espectro" aria-hidden="true"><div class="barras"></div><span class="fase"><b>F0</b>Datos y calidad</span><span class="linea"></span></div>
+  <div class="paso" data-paso="mapa">
+    <div class="cab">
+      <div><p class="ceja">F0 · Ingesta y limpieza <b>· EPA RadNet + ERA5</b></p>
+      <h2 class="titular">De 140 estaciones descargadas, 127 tienen datos suficientes; solo Puerto Rico queda sin cobertura</h2></div>
+    </div>
+    <p class="lede">Cada estación reporta cada hora conteos gamma en 8 canales de energía (R02–R09, en CPM). Se agregan a <b>mediana diaria</b> (al menos 18 horas válidas) dentro de una ventana común, y se excluyen las estaciones con menos del 60&nbsp;% de días válidos.</p>
+    <div class="panel" style="flex:1;min-height:0">
+      <div class="mini-cifras" id="f0-cifras" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+      <h3 style="margin-top:.4rem">Las 13 estaciones excluidas</h3>
+      <div class="tabla-scroll" id="f0-tabla"></div>
+      <p class="fuente">Fuente: <code>resultados/tablas/calidad.csv</code> · tabla 2 del reporte. Pasa el cursor sobre una fila para ubicarla en el mapa.</p>
+    </div>
+  </div>
+  <div class="paso" data-paso="cobertura">
+    <div class="cab">
+      <div><p class="ceja">F0 · Cobertura por estación</p>
+      <h2 class="titular">Los huecos de medición son el problema real de los datos</h2></div>
+    </div>
+    <div class="controles">
+      <label class="ctl" style="flex:1;min-width:240px">Umbral mínimo de cobertura (mueve para transformar también el mapa)
+        <input type="range" id="f0-umbral" min="40" max="90" step="0.5" value="60" aria-describedby="f0-lectura"></label>
+      <button class="btn" type="button" id="f0-reset">Volver a 60&nbsp;%</button>
+    </div>
+    <div id="f0-lectura" class="mini-cifras" style="grid-template-columns:repeat(4,minmax(110px,1fr))" aria-live="polite"></div>
+    <div class="grafica" id="f0-cobertura" style="min-height:300px" aria-label="Cobertura de datos por estación"></div>
+    <p class="fuente">Porcentaje de días válidos (≥ 18 h con los 8 canales) sobre los 2,982 días de la ventana. Se excluye una estación si su cobertura es menor al umbral (<code>src/ingesta.py · filtrar_por_cobertura</code>). Fuente: <code>calidad.csv</code> · figura 3.</p>
+  </div>
+  <div class="guion">La red tiene 140 estaciones; 13 se quedan fuera por tener menos del 60 % de días válidos, y la única región que pierde cobertura es Puerto Rico. Con el control deslizante se ve que el corte en 60 % separa un grupo claro: las 127 que quedan tienen entre 61.3 % y 94.7 % de días válidos, con mediana 84.1 %.</div>
+</section>
+
+<!-- =============================================================== F1 · PCA -->
+<section class="seccion" id="pca" data-id="pca" data-corto="PCA" data-fase="F1">
+  <div class="espectro" aria-hidden="true"><div class="barras"></div><span class="fase"><b>F1</b>Reducción de dimensionalidad · SVD / PCA</span><span class="linea"></span></div>
+  <div class="paso" data-paso="canales" data-subpasos="2">
+    <div class="cab">
+      <div><p class="ceja">F1 · Temas 1.2 SVD y 1.3 PCA</p>
+      <h2 class="titular" id="f1-titular">Los 8 canales suben y bajan juntos: una sola serie puede resumirlos</h2></div>
+    </div>
+    <div class="controles">
+      <label class="ctl">Estación (o haz clic en el mapa) <select id="f1-est" aria-label="Estación para ver sus canales en 2023"></select></label>
+      <button class="btn primario" type="button" id="f1-reducir" aria-pressed="false">Reducir a c1 →</button>
+      <div class="leyenda" id="f1-leyenda"></div>
+    </div>
+    <div class="grafica" id="f1-canales" style="min-height:320px" aria-label="Series diarias de los 8 canales en 2023"></div>
+    <p class="fuente" id="f1-fuente">Medianas diarias de 2023 (<code>resultados/datos/diario.parquet</code>) · figura 2 del reporte. Al reducir: canales estandarizados y la componente 1 (<code>series_c1.parquet</code>) · figura 5.</p>
+  </div>
+  <div class="paso" data-paso="cargas">
+    <div class="cab">
+      <div><p class="ceja">F1 · Cargas de la componente 1</p>
+      <h2 class="titular">Los canales intermedios (R03–R07) sostienen a c1; R08 y R09 pesan menos porque son más ruidosos</h2></div>
+    </div>
+    <div class="pila-paso">
+      <div class="grafica" id="f1-cargas" style="min-height:260px" aria-label="Cargas medias de c1 por canal"></div>
+      <div class="panel ajusta" id="f1-cargas-panel"></div>
+    </div>
+    <p class="fuente">Barras: carga media de cada canal en c1 entre las 127 estaciones; bigotes: ± 1 desviación estándar entre estaciones. Fuente: <code>cargas_pca.csv</code> · tabla 4 y figura 16a.</p>
+  </div>
+  <div class="paso" data-paso="varianza">
+    <div class="cab">
+      <div><p class="ceja">F1 · Varianza explicada</p>
+      <h2 class="titular">c1 explica en promedio 69.0&nbsp;% de la varianza de los 8 canales, sin sesgo geográfico</h2>
+      <p class="nota">Haz clic en una estación del mapa o de la distribución para ver la suya.</p></div>
+    </div>
+    <div class="pila-paso">
+      <div class="grafica" id="f1-tira" style="min-height:270px" aria-label="Varianza explicada por componente"></div>
+      <div class="panel" id="f1-ficha"></div>
+    </div>
+    <p class="fuente">Fuente: <code>varianza_pca.csv</code> · figuras 6 y 16b. En el mapa lateral: escala de color de 40&nbsp;% a 90&nbsp;% como en la figura original.</p>
+  </div>
+  <div class="guion">Los ocho canales de una estación cuentan fotones en distintas energías, pero se mueven juntos. PCA por estación los resume en una sola serie, c1, que explica en promedio 69 % de la varianza; los canales de mayor energía, R08 y R09, tienen poco peso porque tienen pocos conteos y más ruido. Desde aquí cada estación es una serie diaria.</div>
+</section>
+
+<!-- =============================================================== F2 · GRAFO -->
+<section class="seccion" id="grafo" data-id="grafo" data-corto="Grafo" data-fase="F2">
+  <div class="espectro" aria-hidden="true"><div class="barras"></div><span class="fase"><b>F2</b>Del tiempo a la red</span><span class="linea"></span></div>
+  <div class="paso" data-paso="variantes">
+    <div class="cab">
+      <div><p class="ceja">F2 · ¿Qué versión de la serie correlacionar?</p>
+      <h2 class="titular">Solo las anomalías diarias muestran clima compartido por región: la similitud decae con la distancia</h2></div>
+    </div>
+    <div class="pila-paso">
+      <div class="grafica" id="f2-distancia" style="min-height:260px" aria-label="Correlación media contra distancia"></div>
+      <div class="panel ajusta">
+        <h3>Comparación de las 3 variantes de c1</h3>
+        <div class="tabla-scroll" id="f2-variantes"></div>
+        <p class="nota">Contraste espacial = correlación media a menos de 150&nbsp;km − correlación media a más de 2,000&nbsp;km. Fuente: <code>comparacion_variantes_serie.csv</code> · tabla 5 y figura 7.</p>
+      </div>
+    </div>
+  </div>
+  <div class="paso" data-paso="red">
+    <div class="cab">
+      <div><p class="ceja">F2 · Tema 5.1 · Grafo k-NN</p>
+      <h2 class="titular">Cada estación se une a sus 5 vecinas más parecidas: 127 nodos, 421 vínculos, una sola red</h2>
+      <p class="nota">Pasa el cursor sobre cualquier nodo del mapa (o alterna <b>En el mapa ↔ Como red</b> arriba del mapa) para inspeccionar vecinas y pesos.</p></div>
+    </div>
+    <div class="panel" style="flex:1;min-height:0">
+      <div class="mini-cifras" id="f2-cifras" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+      <div id="f2-vecinos" class="tabla-scroll"></div>
+      <p class="fuente">Peso de arista = correlación de Pearson entre anomalías diarias (solo positivas). Grafo no dirigido (unión de ambos sentidos). Fuente: <code>aristas.csv</code> · figura 8.</p>
+    </div>
+  </div>
+  <div class="paso" data-paso="sensk">
+    <div class="cab">
+      <div><p class="ceja">F2 · Sensibilidad al número de vecinos</p>
+      <h2 class="titular">k&nbsp;=&nbsp;5 es el mejor compromiso: red conexa, modularidad alta y comunidades estables</h2></div>
+    </div>
+    <div class="grafica" id="f2-sens" style="min-height:320px" aria-label="Sensibilidad a k"></div>
+    <p class="fuente">Fuente: <code>sensibilidad_k.csv</code> · tabla 9 y figura 17b.</p>
+  </div>
+  <div class="guion">Antes de conectar estaciones hay que decidir qué serie comparar. La serie cruda y la serie sin ciclo anual se parecen incluso a miles de kilómetros; las anomalías diarias, en cambio, se parecen entre vecinas y dejan de parecerse lejos: contraste espacial de 0.559. Con ellas, cada estación se une a sus 5 vecinas más parecidas y queda una sola red de 421 vínculos.</div>
+</section>
+
+<!-- =============================================================== F3 · PAGERANK -->
+<section class="seccion" id="pagerank" data-id="pagerank" data-corto="PageRank" data-fase="F3">
+  <div class="espectro" aria-hidden="true"><div class="barras"></div><span class="fase"><b>F3</b>Centralidad · PageRank y análisis espectral</span><span class="linea"></span></div>
+  <div class="paso" data-paso="mapa">
+    <div class="cab">
+      <div><p class="ceja">F3 · Temas 3.1 PageRank y 3.3 pesado de vínculos · α = 0.85</p>
+      <h2 class="titular">Las estaciones periféricas son las aisladas: Alaska, Hawái, Yaphank y Miami</h2></div>
+    </div>
+    <div class="panel ajusta" id="f3-listas" style="flex:1"></div>
+    <p class="fuente">En el mapa: área proporcional al PageRank; anillo naranja = las 5 más periféricas. Fuente: <code>pagerank.csv</code> · figura 9 y tabla 6.</p>
+  </div>
+  <div class="paso" data-paso="ranking">
+    <div class="cab">
+      <div><p class="ceja">F3 · Ranking completo</p>
+      <h2 class="titular">El PageRank va de 1.28&nbsp;% (Madison) a 0.24&nbsp;% (Yaphank); el promedio es 1/127</h2></div>
+    </div>
+    <div class="controles">
+      <div class="conmutador" id="f3-orden" role="group" aria-label="Ordenar ranking">
+        <button type="button" data-k="pr-desc" aria-pressed="true">PageRank ↓</button>
+        <button type="button" data-k="pr-asc" aria-pressed="false">PageRank ↑</button>
+        <button type="button" data-k="fuerza" aria-pressed="false">Fuerza ↓</button>
+        <button type="button" data-k="nombre" aria-pressed="false">Nombre</button>
+        <button type="button" data-k="comunidad" aria-pressed="false">Comunidad</button>
+      </div>
+      <div class="leyenda"><span class="it"><i class="sw" style="background:var(--azul)"></i>Top 5</span><span class="it"><i class="sw" style="background:var(--naranja)"></i>Bottom 5</span><span class="it"><i class="sw" style="background:#4a5670"></i>Resto</span></div>
+    </div>
+    <div class="grafica tabla-scroll" id="f3-ranking" style="max-height:56vh;min-height:320px" aria-label="Ranking completo de PageRank" tabindex="0"></div>
+    <p class="fuente">PageRank en % del tiempo del caminante aleatorio. Al ordenar por Comunidad, el mapa también colorea cada burbuja por su comunidad. Fuente: <code>pagerank.csv</code> · figura 19.</p>
+  </div>
+  <div class="paso" data-paso="espectral">
+    <div class="cab">
+      <div><p class="ceja">F3 · Temas 1.1 método de potencias y 3.4 análisis espectral</p>
+      <h2 class="titular">El método de potencias converge en 91 iteraciones; la brecha espectral pequeña anticipa comunidades</h2></div>
+    </div>
+    <div class="pila-paso">
+      <div class="grafica" id="f3-conv" style="min-height:240px" aria-label="Convergencia del método de potencias"></div>
+      <div class="grafica" id="f3-eig" style="min-height:240px" aria-label="Valores propios de la matriz de transición"></div>
+    </div>
+    <p class="fuente">Recalculado con <code>src/vinculos.py</code> sobre <code>grafo.graphml</code> (coincide con <code>pagerank.csv</code>) · figura 18a y sección 2.2.2.</p>
+  </div>
+  <div class="paso" data-paso="fuerza">
+    <div class="cab">
+      <div><p class="ceja">F3 · ¿Hace falta la red dirigida?</p>
+      <h2 class="titular">PageRank no es solo contar vínculos: Spearman con la fuerza = 0.888 &lt; 0.95, así que basta la red no dirigida</h2></div>
+    </div>
+    <div class="pila-paso">
+      <div class="grafica" id="f3-disp" style="min-height:270px" aria-label="PageRank contra fuerza del nodo"></div>
+      <div class="panel ajusta" id="f3-alfa"></div>
+    </div>
+    <p class="fuente">Fuerza = suma de los pesos de las aristas del nodo. En naranja (aquí y en el mapa), las 4 estaciones donde más difieren los dos rankings. Fuente: <code>pagerank.csv</code>, <code>sensibilidad_alfa.csv</code> · figura 18b y tabla 10.</p>
+  </div>
+  <div class="guion">PageRank mide qué estaciones se parecen a muchas otras que a su vez son centrales. Las más centrales son Madison, San Bernardino County, Idaho Falls, Toledo y Columbia; las más periféricas son las aisladas: Yaphank, Honolulu, Juneau, Fairbanks y Miami. El método de potencias converge en 91 iteraciones y la brecha espectral de 0.0124 ya anticipa que hay comunidades bien separadas.</div>
+</section>
+
+<!-- =============================================================== F4 · COMUNIDADES -->
+<section class="seccion" id="comunidades" data-id="comunidades" data-corto="Comunidades" data-fase="F4">
+  <div class="espectro" aria-hidden="true"><div class="barras"></div><span class="fase"><b>F4</b>Comunidades · Louvain</span><span class="linea"></span></div>
+  <div class="paso" data-paso="mapa">
+    <div class="cab">
+      <div><p class="ceja">F4 · Temas 5.2 y 5.3 · Louvain, γ = 1, mejor de 30 semillas</p>
+      <h2 class="titular">Siete comunidades que siguen la geografía y el clima, no las fronteras estatales</h2>
+      <p class="nota">Haz clic en una comunidad para filtrarla en el mapa, o alterna <b>En el mapa ↔ Como red</b>.</p></div>
+    </div>
+    <div class="panel ajusta" style="flex:1">
+      <div class="mini-cifras" id="f4-cifras"></div>
+      <div class="leyenda-com" id="f4-leyenda" role="group" aria-label="Filtrar comunidades"></div>
+    </div>
+    <p class="fuente">Louvain no recibe coordenadas: la geografía emerge de la similitud. Fuente: <code>comunidades.csv</code> · figura 10.</p>
+  </div>
+  <div class="paso" data-paso="matriz">
+    <div class="cab">
+      <div><p class="ceja">F4 · Estructura modular</p>
+      <h2 class="titular">La matriz de correlación ordenada por comunidad muestra siete bloques sobre la diagonal</h2></div>
+    </div>
+    <div class="pila-paso">
+      <div class="grafica" id="f4-matriz" style="min-height:330px" aria-label="Matriz de correlación 127 por 127 ordenada por comunidad"></div>
+      <div class="panel ajusta">
+        <h3>Perfil de las comunidades</h3>
+        <div class="tabla-scroll" id="f4-perfil"></div>
+        <p class="fuente">Fuente: <code>perfil_comunidades.csv</code> · tabla 7. Pasa el cursor sobre la matriz para enlazar el par de estaciones en el mapa.</p>
+      </div>
+    </div>
+  </div>
+  <div class="paso" data-paso="gamma">
+    <div class="cab">
+      <div><p class="ceja">F4 · Sensibilidad a la resolución γ</p>
+      <h2 class="titular">El número de comunidades se mantiene en 7 para γ entre 0.5 y 1.25</h2></div>
+    </div>
+    <div class="grafica" id="f4-gamma" style="min-height:320px" aria-label="Sensibilidad a la resolución"></div>
+    <p class="fuente">Fuente: <code>sensibilidad_resolucion.csv</code> · tabla 11 y figura 20b.</p>
+  </div>
+  <div class="paso" data-paso="series">
+    <div class="cab">
+      <div><p class="ceja">F4 · Qué significa pertenecer a una comunidad</p>
+      <h2 class="titular">Las estaciones de una comunidad suben y bajan juntas, con trayectorias distintas entre comunidades</h2></div>
+    </div>
+    <div class="grafica" id="f4-series" style="min-height:330px" aria-label="Series de anomalías de las comunidades 3 y 6"></div>
+    <p class="fuente">Anomalías diarias de c1 (<code>series_grafo.parquet</code>) del 1 de marzo al 15 de mayo de 2023. En el mapa se iluminan las comunidades 3 y 6, como en la figura 11.</p>
+  </div>
+  <div class="guion">Louvain encuentra 7 comunidades con modularidad 0.730, estables entre 30 corridas (ARI 0.888). Sin darle coordenadas, recupera regiones climáticas: Sureste, Suroeste y California, Noreste, Valle de Ohio, Texas y planicies, Grandes Lagos y Noroeste. Alaska y Hawái quedan en la comunidad 1 por vínculos débiles, y eso importa en la siguiente fase.</div>
+</section>
+
+<!-- =============================================================== F5 · DESVÍO -->
+<section class="seccion" id="desvio" data-id="desvio" data-corto="Desvío" data-fase="F5">
+  <div class="espectro" aria-hidden="true"><div class="barras"></div><span class="fase"><b>F5</b>Desvío persistente y lluvia</span><span class="linea"></span></div>
+  <div class="paso" data-paso="heatmap">
+    <div class="cab">
+      <div><p class="ceja">F5 · Tema 5.5 · Correlación con la mediana leave-one-out de la comunidad</p>
+      <h2 class="titular" id="f5-titular">La mayoría sigue a su comunidad; 23 estaciones se desvían de forma persistente aun sin días de lluvia</h2></div>
+      <div class="conmutador" id="f5-lluvia" role="group" aria-label="Variante de días">
+        <button type="button" data-v="con" aria-pressed="true">Sin días de lluvia</button>
+        <button type="button" data-v="sin" aria-pressed="false">Con todos los días</button>
+      </div>
+    </div>
+    <div class="pila-paso">
+      <div class="grafica" id="f5-heat" style="min-height:310px" aria-label="Mapa de calor de 127 estaciones por 192 ventanas"></div>
+      <div class="panel" id="f5-detalle">
+        <div id="f5-det-cab"></div>
+        <div class="grafica" id="f5-serie" style="min-height:190px" aria-label="Serie de la estación contra la mediana de su comunidad"></div>
+        <div class="grafica baja" id="f5-ventanas" style="min-height:145px" aria-label="Correlación por ventana de la estación"></div>
+      </div>
+    </div>
+    <p class="fuente" id="f5-fuente-heat"></p>
+  </div>
+  <div class="paso" data-paso="lluvia">
+    <div class="cab">
+      <div><p class="ceja">F5 · ¿La lluvia explica el desvío?</p>
+      <h2 class="titular">La lluvia explica pocos desvíos: de 27 estaciones marcadas, 20 persisten con y sin control de lluvia</h2></div>
+    </div>
+    <div class="pila-paso">
+      <div class="grafica" id="f5-pesas" style="min-height:360px" aria-label="Racha máxima con y sin días de lluvia"></div>
+      <div class="panel sin">
+        <div class="grafica" id="f5-disp" style="min-height:260px" aria-label="PageRank contra porcentaje de ventanas bajo el umbral"></div>
+        <p class="fuente">Arriba: figura 13 (<code>desviaciones.csv</code>). Abajo: figura 21; en el mapa lateral se distinguen las que persisten, las que explica la lluvia y las que aparecen al quitarla.</p>
+      </div>
+    </div>
+  </div>
+  <div class="paso" data-paso="categorias">
+    <div class="cab">
+      <div><p class="ceja">F5 · Catálogo de estaciones marcadas</p>
+      <h2 class="titular">Seis desvíos estructurales y diecisiete episodios: candidatos concretos para revisar</h2>
+      <p class="nota">Haz clic en una categoría para filtrarla también en el mapa; en una fila, para ver su serie.</p></div>
+    </div>
+    <div class="categorias" id="f5-cats" style="grid-template-columns:repeat(2,minmax(0,1fr))"></div>
+    <div class="panel" style="flex:1;min-height:0">
+      <div class="tabla-scroll" id="f5-tabla" style="max-height:46vh"></div>
+    </div>
+    <p class="fuente">Racha s/c y c/c: racha máxima de ventanas consecutivas bajo P5 con todos los días y sin días lluviosos. % bajo P5: ventanas bajo el umbral sin lluvia. Fuente: <code>desviaciones.csv</code> · tablas 8 y 12.</p>
+  </div>
+  <div class="guion">Para cada estación medimos, en 192 ventanas de 90 días, su correlación con la mediana de su comunidad sin contarla a ella. Si queda bajo el percentil 5 de la red durante 6 ventanas seguidas, unos 165 días, es un desvío persistente. Sin días de lluvia quedan 23: 6 estructurales, como Alaska, Hawái, Yaphank y Little Rock, y 17 episodios. La lluvia explica solo 4 casos.</div>
+</section>
+
+  </div><!-- /.recorrido-pasos -->
+</div><!-- /.recorrido -->
+
+<!-- =============================================================== CIERRE -->
+<section class="seccion" id="cierre" data-id="cierre" data-corto="Cierre" data-fase="→">
+  <div class="espectro" aria-hidden="true"><div class="barras"></div><span class="fase"><b>→</b>Conclusiones</span><span class="linea"></span></div>
+  <div class="paso" data-paso="respuesta">
+    <div class="cab"><div><p class="ceja">Respuesta a la pregunta de investigación</p>
+    <h2 class="titular">Siete comunidades regionales y 23 estaciones que se desvían sin que la lluvia lo explique</h2></div></div>
+    <div class="respuestas" id="cierre-respuestas"></div>
+  </div>
+  <div class="paso" data-paso="limites">
+    <div class="cab"><div><p class="ceja">Discusión</p>
+    <h2 class="titular">Seis limitaciones metodológicas y lo que sigue</h2></div></div>
+    <ol class="limites">
+      <li><b>La precipitación es una aproximación por reanálisis.</b>ERA5 (vía Open-Meteo) en el centro de cada ciudad, no un pluviómetro junto al sensor; las tormentas muy locales pueden no capturarse.</li>
+      <li><b>El umbral de desvío es relativo a la red.</b>Por construcción, el 5&nbsp;% de las combinaciones estación–ventana queda bajo P5; lo que se interpreta es la persistencia (6 ventanas, ≈ 165 días).</li>
+      <li><b>El desvío no identifica la causa.</b>Puede ser cambio de detector, recalibración, mantenimiento, una obra cercana o un fenómeno local: RadNet no publica bitácoras de los equipos.</li>
+      <li><b>Alaska y Hawái están aislados.</b>No tienen una comunidad climática cercana; el grafo k-NN los une a la comunidad 1 con vínculos débiles y su desvío estructural refleja ese aislamiento.</li>
+      <li><b>Centralidad y desvío no son independientes.</b>PageRank y la correlación móvil salen de la misma similitud entre anomalías diarias; dan visiones complementarias, no pruebas separadas.</li>
+      <li><b>Coordenadas aproximadas.</b>Son las del centro geocodificado de cada ciudad, no las del gabinete de la EPA.</li>
+    </ol>
+    <div class="panel" style="margin-top:.6rem">
+      <h3>Trabajo futuro</h3>
+      <ol style="margin:.2rem 0 0;padding-left:1.3rem;color:var(--tinta-2);font-size:.9rem">
+        <li>Incorporar covariables meteorológicas: presión atmosférica, cobertura de nieve y humedad del suelo, que modulan la exhalación de radón.</li>
+        <li>Redes dinámicas por año para ver si las fronteras de las comunidades cambian con las estaciones del año.</li>
+        <li>Cruzar los episodios detectados con registros de mantenimiento de la EPA o pluviómetros de superficie de la NOAA.</li>
+      </ol>
+    </div>
+  </div>
+  <div class="paso libre" data-paso="temario">
+    <div class="cab"><div><p class="ceja">Vinculación con el temario de Datos Masivos II · tabla 1</p>
+    <h2 class="titular">Diez temas del programa aplicados, cuatro evaluados y descartados con criterio</h2></div></div>
+    <div class="panel"><div id="cierre-temario"></div></div>
+    <div style="margin-top:1rem">
+      <p class="ceja" style="margin-bottom:.6rem">Equipo</p>
+      <div class="equipo"><span>Esteva Gallegos Carlos Fabián</span><span>León Navarrete Adam Edmundo</span><span>Munive Ramírez Ibrahim</span></div>
+      <p class="nota" style="margin-top:.6rem">Licenciatura en Ciencia de Datos · Datos Masivos II · UNAM–IIMAS · Ciudad de México, 2026</p>
+    </div>
+  </div>
+  <div class="guion">Respondemos las dos partes: las 127 estaciones forman 7 comunidades regionales estables, y 23 se desvían de forma persistente aun quitando los días de lluvia. La lluvia explica solo 4 de 27 casos. Las limitaciones más importantes: la lluvia es de reanálisis, el umbral es relativo y el desvío no dice su causa.</div>
+</section>
+
+<!-- =============================================================== APÉNDICE · CÓMO FUNCIONA -->
+<section class="seccion" id="como-funciona" data-id="como-funciona" data-corto="Cómo funciona" data-fase="Apéndice">
+  <div class="espectro" aria-hidden="true"><div class="barras"></div><span class="fase"><b>A</b>Cómo funciona el método</span><span class="linea"></span></div>
+  <div class="paso libre" data-paso="demo">
+    <div class="cab"><div><p class="ceja">Apéndice · Demostración interactiva</p>
+    <h2 class="titular">El mismo flujo, paso a paso, sobre 31 ciudades simuladas</h2></div></div>
+    <p class="simulado" role="note"><b>DATOS SIMULADOS</b><span>Esta sección reutiliza la lógica de <code>demo_metodologia.html</code>. Los datos se generan al azar con dos casos plantados (lluvia local en Tucson y desacople en Chicago). No son resultados de RadNet.</span></p>
+    <nav class="cf-fases" id="cf-steps" role="tablist" aria-label="Fases de la demostración"></nav>
+    <div class="cf-lab">
+      <div class="cf-viz"><svg id="cf-svg" role="img" aria-label="Visualización simulada de la fase seleccionada"></svg></div>
+      <aside class="cf-aside" id="cf-aside"></aside>
+    </div>
+  </div>
+  <div class="guion">Si hay preguntas sobre el método, esta demostración usa datos simulados para mostrar qué hace cada parámetro: k, α, la resolución y el umbral. Tiene dos casos plantados: Tucson se marca por lluvia local y deja de marcarse al excluir los días de lluvia; Chicago se desacopla de verdad y sigue marcada.</div>
+</section>
+
+</main>
+
+<footer class="pie">
+  <span>Comunidades de estaciones RadNet · Datos Masivos II · UNAM–IIMAS · Esteva Gallegos, León Navarrete, Munive Ramírez</span>
+  <span>Datos: EPA RadNet (conteos gamma horarios) y Open-Meteo / ERA5 (precipitación). Cifras: <code>resultados/</code> · <a href="verificacion.html">verificación de cifras</a></span>
+</footer>
+
+<aside class="explorador" id="explorador" aria-label="Explorador de estación" aria-hidden="true"></aside>
+<div class="notas" id="notas" role="note" aria-live="polite"></div>
+
+<script src="lib/d3.v7.min.js"></script>
+<script src="data/base.js"></script>
+<script src="data/f1_pca.js"></script>
+<script src="data/f2_grafo.js"></script>
+<script src="data/f3_pagerank.js"></script>
+<script src="data/f4_comunidades.js"></script>
+<script src="data/f5_desvio.js"></script>
+<script src="js/comun.js"></script>
+<script src="js/mapa_recorrido.js"></script>
+<script src="js/hero.js"></script>
+<script src="js/f0_datos.js"></script>
+<script src="js/f1_pca.js"></script>
+<script src="js/f2_grafo.js"></script>
+<script src="js/f3_pagerank.js"></script>
+<script src="js/f4_comunidades.js"></script>
+<script src="js/f5_desvio.js"></script>
+<script src="js/cierre.js"></script>
+<script src="js/como_funciona.js"></script>
+<script src="js/explorador.js"></script>
+<script src="js/nav.js"></script>
+</body>
+</html>
